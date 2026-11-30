@@ -233,11 +233,10 @@ fn new_file(app: &AppHandle) -> Result<PathBuf, String> {
     let folder = folder(app)?;
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-    let base = format!("Meeting {:04}-{:02}-{:02}, {:02}.{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute);
-    let free = |name: &str| !folder.join(format!("{name}.m4a")).exists();
-    let name = std::iter::once(base.clone())
-        .chain((2..).map(|n| format!("{base} ({n})")))
-        .find(|name| free(name))
+    // The name "Delete old recordings" knows its own files by (`typedup_core::folders::app_named`).
+    let name = (1..)
+        .map(|copy| typedup_core::folders::recording_name(t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, copy))
+        .find(|name| !folder.join(format!("{name}.m4a")).exists())
         .unwrap();
     Ok(folder.join(format!("{name}.m4a")))
 }

@@ -1,8 +1,10 @@
 //! "Delete old recordings" (Settings; the Mac's `AppState.cleanUpOldRecordings`): at the start and then
 //! every hour, the recordings older than the chosen age go to the Recycle Bin with their transcripts.
 //! Never removed for good, never while a recording is going on (held after the call went quiet too),
-//! never one being transcribed or waiting for it, and only `.m4a` files in the app's Recordings folders
-//! (`typedup_core::folders`) with their `.txt`. Which ones: `typedup_core::cleanup`.
+//! never one being transcribed or waiting for it, and only recordings the app made: an `.m4a` in its
+//! Recordings folders named as `recorder.rs` names them (`typedup_core::folders::app_named`), with the
+//! `.txt` beside it. Any other file in a folder the person chose is never touched. Which ones:
+//! `typedup_core::cleanup::old_recordings`.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -40,7 +42,7 @@ pub fn due(app: &AppHandle) -> Vec<PathBuf> {
         .collect();
     let keep: Vec<PathBuf> = transcription::with_state(app, |s| s.queued.iter().cloned().chain(s.running.clone()).collect());
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-    typedup_core::cleanup::due(&found, days, now, &keep)
+    typedup_core::cleanup::old_recordings(&found, days, now, &keep)
 }
 
 fn run(app: &AppHandle) {

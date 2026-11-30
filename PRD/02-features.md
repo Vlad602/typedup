@@ -1439,8 +1439,11 @@ older than 7 days to the Trash.» (Windows: «…to the Recycle Bin.»); есл�
   пропускается целиком (`recorder::recording`); запись, которая расшифровывается или ждёт в очереди;
   на Маке ещё и та, что открыта в плеере. Только свои записи: на Маке — записи из `recordings.json`
   (их аудио, расшифровка и видео — из папки записи, инвариант 9), на Windows — `.m4a` прямо в папках
-  записей (`recorder::folders` / `typedup_core::folders`, не по ссылке) и их `.txt`. Больше ничего в
-  папке пользователя.
+  записей (`recorder::folders`, не по ссылке) с именем, которое даёт сам `recorder.rs`: «Meeting
+  YYYY-MM-DD, HH.MM.m4a» или «… (2).m4a» (`typedup_core::folders::recording_name` — одно определение для
+  записи и для очистки, `app_named` — проверка), и `.txt` рядом с таким файлом. «Interview.m4a»,
+  «Meeting with Anna.m4a» или `.txt` без своего `.m4a` в выбранной человеком папке не удаляются никогда
+  (список их может показывать). Больше ничего в папке пользователя.
 - **Куда:** только в Корзину / Recycle Bin, никогда не насовсем. Мак: `FileManager.trashItem`; не ушло
   аудио — запись остаётся в списке, её расшифровка и видео не трогаются. Windows: `SHFileOperationW`
   (`FO_DELETE` + `FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING`),

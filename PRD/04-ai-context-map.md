@@ -349,7 +349,8 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                    (CI проверяет dumpbin: ни msvcp, ни vcruntime)
   core/                            логика без Windows, перенесённая с Мака с теми же проверочными случаями:
     src/debounce.rs                  «затих ≠ кончился» (= CallDebouncer, все случаи call-debounce-test)
-    src/cleanup.rs                   «Delete old recordings»: какие записи старше возраста (= OldRecordings)
+    src/cleanup.rs                   «Delete old recordings»: какие записи старше возраста (= OldRecordings),
+                                     только с именем приложения (old_recordings → folders::app_named)
     src/sources.rs                   реестр источников (id и порядок Мака, имена exe), семья — по цепочке
                                      родителей, звонок = вход И выход у семьи
     src/transcript.rs                «кто что сказал» и текст .txt (= TranscriptCombiner, формат слово в слово)
@@ -406,7 +407,8 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      оставленную («Transcribe automatically» выключен: add и left_over не
                                      ставят; State.queued — что отправлено и не взято)
     src/cleanup.rs                   «Delete old recordings»: при запуске и раз в час — .m4a из папок записей
-                                     старше возраста и их .txt в Recycle Bin (SHFileOperationW, только диск
+                                     с именем «Meeting YYYY-MM-DD, HH.MM[ (n)]» (folders::recording_name —
+                                     им же называет recorder.rs) старше возраста и их .txt в Recycle Bin (SHFileOperationW, только диск
                                      DRIVE_FIXED); не во время записи, не queued/running (features §28)
     src/recordings.rs                список записей главного окна (= «Recent recordings»): папки записей и
                                      есть список (без recordings.json; recorder::folders — что в ходу, по
@@ -1412,7 +1414,8 @@ tail -50 ~/Library/Logs/"Typed Up"/typedup.log
   что обращений три и что новое будет сначала написано на этой странице.
 - Не удалять записи насовсем и не расширять «Delete old recordings» за свои записи (features §28): только
   Корзина / Recycle Bin (на Windows — только с диска `DRIVE_FIXED`), только записи из `recordings.json` /
-  `.m4a` в папках записей и их `.txt`; не трогать идущую, удержанную, расшифровываемую и ждущую в очереди.
+  `.m4a` в папках записей с именем приложения (`folders::app_named`) и их `.txt`; имя новой записи на
+  Windows — только через `folders::recording_name`, иначе очистка перестанет её узнавать; не трогать идущую, удержанную, расшифровываемую и ждущую в очереди.
   Не запускать очистку в пробном запуске (`SelfTest.isRunning`): он работает с настоящим списком.
 - Не загружать модели при запуске «на всякий случай», не держать их, когда расшифровывать нечего, и не
   грузить модель имён рядом с моделями речи (#26). Меняешь, когда модели живут, — перемерь и сверь

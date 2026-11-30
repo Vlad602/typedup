@@ -1,6 +1,8 @@
 //! "Delete old recordings" (Settings): which recordings are old enough to go to the Recycle Bin. The
 //! Mac's `OldRecordings`, same ages and same rule; the app (`cleanup.rs`) moves the files.
 
+use std::path::PathBuf;
+
 /// The ages offered, in days. Anything else (none = off) selects nothing.
 pub const AGES: [u32; 4] = [7, 14, 30, 90];
 
@@ -18,9 +20,34 @@ pub fn due<T: Clone + PartialEq>(recordings: &[(T, u64)], days: u32, now_ms: u64
     old.into_iter().map(|(id, _)| id.clone()).collect()
 }
 
+/// The recordings to move: `due` among the files the app named itself (`folders::app_named`, an
+/// `.m4a` called "Meeting YYYY-MM-DD, HH.MM"); any other file, `.txt` included, is never chosen — a
+/// transcript goes only beside its chosen recording. `files`: (path, start in ms since 1970).
+pub fn old_recordings(files: &[(PathBuf, u64)], days: u32, now_ms: u64, keep: &[PathBuf]) -> Vec<PathBuf> {
+    let ours: Vec<(PathBuf, u64)> = files.iter().filter(|(path, _)| crate::folders::app_named(path)).cloned().collect();
+    due(&ours, days, now_ms, keep)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_files_the_app_named_itself() {
+        let old = ago(30.0);
+        let at = |name: &str| PathBuf::from(r"D:\Calls").join(name);
+        let files = [
+            (at("Meeting 2026-10-01, 09.00.m4a"), old),
+            (at("Meeting 2026-10-01, 09.00 (2).m4a"), old),
+            (at("Interview.m4a"), old),
+            (at("Meeting with Anna.m4a"), old),
+            (at("Meeting 2026-10-02, 10.00.txt"), old), // a transcript whose recording is gone
+            (at("Meeting 2026-11-29, 09.00.m4a"), ago(1.0)),
+        ];
+        assert_eq!(old_recordings(&files, 7, NOW, &[]), [at("Meeting 2026-10-01, 09.00.m4a"), at("Meeting 2026-10-01, 09.00 (2).m4a")]);
+        assert_eq!(old_recordings(&files, 7, NOW, &[at("Meeting 2026-10-01, 09.00.m4a")]), [at("Meeting 2026-10-01, 09.00 (2).m4a")]);
+        assert!(old_recordings(&files, 0, NOW, &[]).is_empty());
+    }
 
     const NOW: u64 = 1_800_000_000_000;
     fn ago(days: f64) -> u64 {
