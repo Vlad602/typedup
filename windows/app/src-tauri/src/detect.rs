@@ -258,8 +258,9 @@ fn unix_now() -> u64 {
 /// After each poll: while a call stopped by hand goes on, it is written down, again every `BEAT` s with
 /// when it was seen; with none, the file goes (once). `kept`: the call and when it was last written.
 fn keep_stopped(app: &AppHandle, kept: &mut Option<(StoppedCall, Option<Instant>)>, on_disk: &mut bool) {
+    let status = app.state::<Status>();
     let source = {
-        let call = app.state::<Status>().0.lock().unwrap();
+        let call = status.0.lock().unwrap();
         call.source.clone().filter(|_| call.stopped)
     };
     let Some(path) = stopped_file(app) else { return };
