@@ -1,0 +1,33 @@
+#!/bin/bash
+# Stand-in for Apple's notary service and the stapler; everything else goes to the real xcrun.
+rec() { echo "$*" >> "${STUB_RECORD:-/dev/null}"; }
+if [[ "$1" == "notarytool" ]]; then
+    case "$2" in
+        history) rec "notarytool history"; [[ -z "${STUB_NO_CREDENTIALS:-}" ]] || { echo "Error: No Keychain password item found for profile: typedup-notary" >&2; exit 1; }; echo "No submission history."; exit 0 ;;
+        submit)
+            rec "notarytool submit $(basename "$3")"
+            [[ -z "${STUB_SUBMIT_FAILS:-}" ]] || { echo "Error: HTTP status code: 401. Invalid credentials." >&2; exit 1; }
+            want="${STUB_STATUS:-Accepted}"
+            # The disk image may be told to fail by itself.
+            [[ "$3" == *.dmg && -n "${STUB_DMG_STATUS:-}" ]] && want="$STUB_DMG_STATUS"
+            echo "{\"id\":\"11111111-2222-3333-4444-555555555555\",\"message\":\"Processing complete\",\"status\":\"$want\"}"
+            exit 0 ;;
+        log) rec "notarytool log $3"; echo '{"issues":[{"severity":"error","path":"TypedUp.zip/Typed Up.app/Contents/MacOS/TypedUp","message":"(a made-up finding)"}]}'; exit 0 ;;
+    esac
+fi
+if [[ "$1" == "stapler" ]]; then
+    target="${@: -1}"
+    case "$2" in
+        staple)
+            rec "stapler staple $(basename "$target")"
+            [[ -z "${STUB_STAPLE_FAILS:-}" ]] || exit 65
+            # The real one puts the ticket into the bundle as Contents/CodeResources; into a disk image — inside the file.
+            if [[ -d "$target" ]]; then echo "made-up ticket" > "$target/Contents/CodeResources"; fi
+            exit 0 ;;
+        validate)
+            rec "stapler validate $(basename "$target")"
+            if [[ -d "$target" ]]; then [[ -f "$target/Contents/CodeResources" ]] || exit 65; fi
+            exit 0 ;;
+    esac
+fi
+exec /usr/bin/xcrun "$@"

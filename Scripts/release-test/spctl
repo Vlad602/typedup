@@ -1,0 +1,6 @@
+#!/bin/bash
+# Stand-in for Gatekeeper's verdict.
+echo "spctl $*" >> "${STUB_RECORD:-/dev/null}"
+file="${@: -1}"
+if [[ -n "${STUB_GATEKEEPER_REJECTS:-}" ]]; then echo "$file: rejected" >&2; echo "source=Unnotarized Developer ID" >&2; exit 3; fi
+echo "$file: accepted" >&2; echo "source=Notarized Developer ID" >&2

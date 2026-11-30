@@ -1,0 +1,63 @@
+// Settings (src/settings.rs): drawn from what the app says, and again whenever it says something changed.
+const { invoke } = window.__TAURI__.core;
+const $ = (id) => document.getElementById(id);
+let action = null;
+
+async function draw() {
+    const s = await invoke('settings');
+    $('version').textContent = s.version;
+    $('open-at-login').checked = s.open_at_login;
+    $('update-automatically').checked = s.update_automatically;
+    $('recordings-folder').textContent = s.recordings_folder;
+    $('recordings-folder').title = s.recordings_folder;
+    $('use-default').hidden = !s.own_folder;
+    const m = s.speech_model;
+    $('model-detail').textContent = m.text;
+    $('model-detail').classList.toggle('folder-error', m.failed);
+    $('model-progress').hidden = !m.bar;
+    // No value = the bar that does not know how far it is.
+    if (m.percent === null) $('model-progress').removeAttribute('value'); else $('model-progress').value = m.percent;
+    $('model-retry').hidden = !m.failed;
+    const u = s.update;
+    $('update-title').textContent = u.title;
+    const checked = u.checked
+        ? `Checked ${new Date(u.checked).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}.`
+        : '';
+    $('update-detail').textContent = [checked, u.detail].filter(Boolean).join(' ');
+    action = u.action;
+    $('update-button').hidden = !u.button;
+    $('update-button').textContent = u.button || '';
+}
+
+// A switch shows what took, not what was clicked: a refusal leaves it as it was.
+$('open-at-login').addEventListener('change', (e) =>
+    invoke('set_open_at_login', { on: e.target.checked }).finally(draw));
+$('update-automatically').addEventListener('change', (e) =>
+    invoke('set_update_automatically', { on: e.target.checked }).finally(draw));
+// A folder the app cannot write to is refused, and said so: the next call would not be recorded.
+const folderChange = (command) => {
+    $('folder-error').hidden = true;
+    invoke(command).catch((error) => {
+        $('folder-error').textContent = `That folder can’t be used: ${error}`;
+        $('folder-error').hidden = false;
+    }).finally(draw);
+};
+$('change-folder').addEventListener('click', () => folderChange('choose_recordings_folder'));
+$('use-default').addEventListener('click', () => folderChange('use_default_folder'));
+$('model-retry').addEventListener('click', () => invoke('retry_model'));
+$('update-button').addEventListener('click', () => action && invoke('update_action', { action }));
+// Diagnostics: Windows' own save dialog; the line under it says where it went, or why not.
+$('save-diagnostics').addEventListener('click', async () => {
+    $('save-diagnostics').disabled = true;
+    try {
+        const name = await invoke('save_diagnostics');
+        $('diagnostics-status').textContent = name ? `Saved as “${name}”. Send it to us with a few words on what went wrong.` : '';
+    } catch (error) {
+        $('diagnostics-status').textContent = `Not saved: ${error}`;
+    } finally {
+        $('save-diagnostics').disabled = false;
+    }
+});
+$('open-log-folder').addEventListener('click', () => invoke('open_log_folder'));
+window.__TAURI__.event.listen('settings-changed', draw);
+draw();

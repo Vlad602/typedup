@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+{{> head}}
+<title>Privacy: {{name}}</title>
+<meta name="description" content="What {{name}} keeps on your computer, the {{#if selling}}three{{/if}}{{#unless selling}}two{{/unless}} things it asks the network for{{#if selling}}, and what we learn when you buy it{{/if}}.">
+<link rel="canonical" href="https://{{domain}}/privacy/">
+</head>
+<body>
+{{> top}}
+<main id="main" class="narrow text">
+    <h1>Privacy</h1>
+    <p class="dated">Last updated {{updated_privacy}}</p>
+
+    <p class="short"><b>The short of it.</b> Your recordings and transcripts stay on your computer, and we have no way to see them. {{name}} has no account, no analytics and no advertising. It asks the network for {{#if selling}}three things: its models, a list of new versions, and a check of your license key{{/if}}{{#unless selling}}two things: its models and a list of new versions{{/unless}}. This page says what each of them sends.</p>
+
+{{#if selling}}
+    <h2>Who is responsible</h2>
+    <p>{{name}} is made and sold by {{seller_name}}, {{seller_country}} (“we”). For anything about this page, write to {{> contact}}.</p>
+{{/if}}
+
+    <h2>What stays on your computer</h2>
+    <p>Everything {{name}} makes: the audio of your calls, the video if you record your screen (a Mac feature for now), the transcripts, the names worked out for the speakers (also Mac only for now), your settings, and the app’s own log. Speech is recognized on your computer, by models that run there. Nothing in the app sends any of this anywhere, and we cannot see it, copy it or get it back for you. Backing it up is yours to do.</p>
+
+    <h2>What the app sends over the network</h2>
+    <p>{{#if selling}}Three{{/if}}{{#unless selling}}Two{{/unless}} things, and nothing else.</p>
+    <ul>
+        <li><b>The models.</b> On a Mac, the app downloads its speech models at first launch, and its names model when names of other people are on. They are on from the start on a Mac with 16 GB of memory or more, and on a smaller one if you switch them on. On Windows, the app downloads one speech model at first launch, and has no names model. All of them come from Hugging Face (huggingface.co). Nothing about you or your calls is sent with it. Each is downloaded once.</li>
+        <li><b>A look for a new version.</b> Up to twice an hour the app asks {{updates_host}} for a short list of releases and, when there is a newer one, downloads it. The request carries no identifier of you or of your copy. You can switch this off in Settings → Updates.</li>
+{{#if selling}}        <li><b>Your license key.</b> When you enter a key, the app sends it, with the product’s number, to Gumroad (api.gumroad.com), the store that sold it, to confirm the purchase. Gumroad’s answer describes the purchase; the app looks only at whether the purchase stands, and keeps the key on your Mac. This happens once: the store is never asked again.</li>{{/if}}
+    </ul>
+    <p>Like every request over the internet, each of these shows the server your IP address and a few technical lines that your system adds: the app’s name and build number, the version of the system, and your preferred language. We do not add anything to them.</p>
+    <p>The Windows installer, one time and only if the computer lacks Microsoft’s WebView2 (the part of Windows that draws the app’s windows), downloads it from Microsoft. That is the installer, not the app.</p>
+    <p>The app has no analytics, sends no crash reports to us, and shows no advertising.{{#if selling}} Buttons such as Buy open a page in your browser.{{/if}}</p>
+
+    <h2>The diagnostics file (Mac)</h2>
+    <p>The Windows app has no such file for now. On a Mac, if something goes wrong, Settings → Help → Save… makes one file: the app’s log, its crash reports as macOS wrote them, and a summary of what is set up on your Mac. It holds no audio, no transcripts and no names of recordings. The crash reports are as macOS writes them: they can show the folder the app is in, and with it the short name of your account. The file is saved on your Mac and goes nowhere unless you send it to us. If you do, we use it to find your problem and delete it when the problem is closed.</p>
+
+{{#if selling}}
+    <h2>When you buy</h2>
+    <p>Purchases are handled by Gumroad, which takes the payment; its own terms and privacy policy apply to the checkout. We never see your card. Gumroad tells us the details of the sale: your email address, your name if you gave one, your country, what you bought and when, and your license key. We use this to give you your license, to answer you, to handle refunds, and to keep the records of sales the law requires, and for nothing else. We keep it for as long as those records have to be kept.</p>
+{{/if}}
+
+    <h2>When you write to us</h2>
+    <p>We get your address and whatever you send. We keep the conversation for as long as it is useful for helping you, and delete it if you ask.</p>
+
+    <h2>This website</h2>
+    <p>It sets no cookies and has no analytics, no fonts or scripts from other companies. The company that hosts it, {{hosting_provider}}, keeps ordinary server logs (IP address, time, the page asked for, the browser) to run and protect the service.</p>
+
+    <h2>Who else is involved</h2>
+    <p>Only the ones named above, each for its own part: Hugging Face for the download of the models, Microsoft for WebView2 if the Windows installer needs it,{{#if selling}} Gumroad for purchases and the check of a key,{{/if}} {{hosting_provider}} for the site and the updates{{#if selling}}, and our email provider for mail{{/if}}. Some of them work from the United States and other countries. We do not sell data and do not share it for advertising.</p>
+
+{{#if selling}}
+    <h2>Your rights</h2>
+    <p>You can ask what we hold about you, have it corrected or deleted, or object to how we use it. Write to {{> contact}}. What we hold is little: the record of your purchase and any mail between us. If you are in the European Union, the United Kingdom or another place with a data-protection authority, you can also complain to it.</p>
+{{/if}}
+
+    <h2>Children</h2>
+    <p>{{name}} is not meant for children, and we do not knowingly collect anything about them.</p>
+
+    <h2>Changes</h2>
+    <p>If this page changes, the date at the top changes with it. If the app is ever to send anything it does not send today, it will be written here first.</p>
+</main>
+{{> foot}}
+</body>
+</html>

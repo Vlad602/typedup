@@ -1,0 +1,35 @@
+# whisper.cpp (whisper-rs-sys builds it with CMake). Its build script does not watch these: after
+# changing one, remove its build (target/*/build/whisper-rs-sys*); CI's cache key includes this file.
+[env]
+# The processor features it uses are fixed, never the build machine's own (GGML_NATIVE): GitHub's
+# machines have AVX-512, which most colleagues' laptops lack — a "native" build would crash there.
+# x64: AVX2 (Intel since 2013, AMD since 2015; not the cheapest Celeron and Pentium Silver — there
+# the transcription process fails with 0xc000001d, the app goes on). Arm64: what Windows on ARM laptops
+# have (Snapdragon 8cx and later): dot product and half-precision arithmetic.
+GGML_NATIVE = "OFF"
+GGML_AVX2 = "ON"
+GGML_CPU_ARM_ARCH = "armv8.2-a+dotprod+fp16"
+# Ninja, not the Visual Studio generator: under that one cmake-rs writes its own flags over the
+# Release configuration's, without /O2 — whisper.cpp then ran unoptimized, ~10× slower (2026-11-27).
+CMAKE_GENERATOR = "Ninja"
+# whisper.cpp's C/C++ runtime inside the program, as the Rust side's (+crt-static, below): MSVCP140.dll
+# is not on a clean Windows (CI's check found it, 2026-11-30). whisper.cpp asks for CMake 3.5, so
+# CMAKE_MSVC_RUNTIME_LIBRARY is not heard; the runtime comes from these, CMake's own Release flags
+# with /MT for its /MD.
+CMAKE_C_FLAGS_RELEASE = "/MT /O2 /Ob2 /DNDEBUG"
+CMAKE_CXX_FLAGS_RELEASE = "/MT /O2 /Ob2 /DNDEBUG"
+# /EHsc: C++ exceptions, MSVC's usual default, which the flags cmake-rs hands CMake leave out.
+CXXFLAGS_x86_64_pc_windows_msvc = "/EHsc"
+CXXFLAGS_aarch64_pc_windows_msvc = "/EHsc"
+# Arm64: ggml refuses MSVC's compiler on ARM, so — as whisper.cpp and llama.cpp build for Windows on
+# ARM themselves — clang-cl (on PATH; Visual Studio's own, its C++ library accepts no older one).
+CC_aarch64_pc_windows_msvc = "clang-cl"
+CXX_aarch64_pc_windows_msvc = "clang-cl"
+
+# The C and C++ runtime inside the program (/MT): a clean Windows has no Visual C++ Redistributable,
+# and whisper.cpp's C++ would want MSVCP140.dll — the app would not start at all. CI checks the result.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

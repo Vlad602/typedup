@@ -1,0 +1,11 @@
+<footer>
+    <div class="wrap row">
+        {{#if selling}}<div>© {{year}} {{seller_name}} · {{#if support_email}}<a href="mailto:{{support_email}}">{{support_email}}</a>{{/if}}{{#unless support_email}}{{support_email}}{{/unless}}</div>{{/if}}
+        {{#unless selling}}<div>© {{year}} {{name}}</div>{{/unless}}
+        <nav aria-label="The small print">
+            {{#if selling}}<a href="{{root}}terms/">Terms</a>{{/if}}
+            <a href="{{root}}privacy/">Privacy</a>
+            {{#if selling}}<a href="{{root}}refunds/">Refunds</a>{{/if}}
+        </nav>
+    </div>
+</footer>

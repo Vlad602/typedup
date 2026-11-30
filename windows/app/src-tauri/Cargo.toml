@@ -1,0 +1,33 @@
+[package]
+name = "typedup"
+version = "0.1.0"
+edition = "2021"
+description = "Typed Up for Windows: records calls by itself and writes down who said what"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-log = "2"
+tauri-plugin-updater = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+log = "0.4"
+typedup-core = { path = "../../core" }
+# Audio sessions (detect.rs) and processes; the version Tauri already brings.
+windows = { version = "0.62", features = ["Win32_Media_Audio", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Diagnostics_ToolHelp", "Win32_Foundation", "Win32_Media_MediaFoundation", "Win32_System_Performance", "Win32_System_SystemInformation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_Security", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem", "Win32_Devices_FunctionDiscovery"] }
+# #[implement] (audio.rs: the process loopback's completion handler) names this crate directly.
+windows-core = "0.62"
+# Speech recognition (worker.rs): whisper.cpp, built from source by CMake (Arm64: windows/.cargo/config.toml).
+whisper-rs = "0.16"
+# The speech model's download (models.rs): the HTTP client and TLS the updater already brings.
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+sha2 = "0.10"
+# GetLastInputInfo: an update installs when the person has been away a minute, as on the Mac;
+# ShellExecuteW: a transcript opens as by a double-click (recordings.rs).
+windows-sys = { version = "0.61", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

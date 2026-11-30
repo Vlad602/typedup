@@ -1,0 +1,46 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Typed Up",
+  "version": "0.1.2",
+  "identifier": "app.typedup.windows",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Typed Up",
+        "width": 420,
+        "height": 720,
+        "minWidth": 380,
+        "minHeight": 540,
+        "visible": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self'; script-src 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEU0NUFCQjZBODIzRkI4RkEKUldUNnVEK0NhcnRhNUI4Y1NPZmdINnlTNDkvL0VidHE5T2tLVmhxWGdwTjU2bUhGblhaWkpJeGYK",
+      "endpoints": ["https://typedup.pages.dev/windows/latest.json"],
+      "requireSignedVersion": true
+    }
+  }
+}

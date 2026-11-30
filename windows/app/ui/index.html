@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Typed Up</title>
+<link rel="stylesheet" href="style.css">
+<script src="errors.js"></script>
+<script src="main.js" defer></script>
+</head>
+<body class="main-window">
+<main>
+    <header class="app-header">
+        <h1 class="app-title">Typed Up</h1>
+        <button type="button" id="open-settings" class="icon-button" aria-label="Settings" title="Settings">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path d="M8.868 2.05a1.25 1.25 0 0 1 2.264 0l.448 1.05a1.25 1.25 0 0 0 1.23.755l1.138-.073a1.25 1.25 0 0 1 1.6 1.6l-.073 1.139a1.25 1.25 0 0 0 .755 1.23l1.05.447a1.25 1.25 0 0 1 0 2.264l-1.05.448a1.25 1.25 0 0 0-.755 1.23l.073 1.138a1.25 1.25 0 0 1-1.6 1.6l-1.139-.073a1.25 1.25 0 0 0-1.23.755l-.447 1.05a1.25 1.25 0 0 1-2.264 0l-.448-1.05a1.25 1.25 0 0 0-1.23-.755l-1.138.073a1.25 1.25 0 0 1-1.6-1.6l.073-1.139a1.25 1.25 0 0 0-.755-1.23l-1.05-.447a1.25 1.25 0 0 1 0-2.264l1.05-.448a1.25 1.25 0 0 0 .755-1.23l-.073-1.138a1.25 1.25 0 0 1 1.6-1.6l1.139.073a1.25 1.25 0 0 0 1.23-.755l.447-1.05ZM10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/>
+            </svg>
+        </button>
+    </header>
+
+    <div class="card status-card">
+        <div class="status-indicator-row" role="status">
+            <span class="status-dot status-dot-idle" aria-hidden="true"></span>
+            <span class="status-label" id="status">Waiting for a call</span>
+            <button type="button" id="stop" class="status-action" hidden>
+                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="2" fill="#e5484d"/></svg>
+                Stop
+            </button>
+            <button type="button" id="record" class="status-action" hidden>
+                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="#e5484d"/></svg>
+                Record
+            </button>
+        </div>
+        <p class="status-note">Ready to record when a call starts.</p>
+    </div>
+
+    <label class="card setting-card" for="auto-capture">
+        <div class="setting-text">
+            <span class="name">Auto-capture meetings</span>
+            <span class="note">Automatically record meetings and calls</span>
+        </div>
+        <input type="checkbox" role="switch" id="auto-capture" aria-label="Auto-capture meetings">
+    </label>
+
+    <section class="recordings-section" aria-label="Recent recordings">
+        <div class="section-header">
+            <h2>Recent recordings</h2>
+            <button type="button" id="open-folder" class="icon-button" aria-label="Open recordings folder" title="Open recordings folder">
+                <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h3.6l1.8 2h6.6a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5v-9Z"/>
+                </svg>
+            </button>
+        </div>
+        <div class="card model-line" id="model-line" role="status" hidden>
+            <span id="model-text"></span>
+            <button type="button" id="model-retry" hidden>Retry</button>
+        </div>
+        <div id="list"></div>
+        <div class="empty-state" id="empty">
+            <svg class="empty-icon" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 10v4"/>
+                <path d="M6 6v12"/>
+                <path d="M10 3v18"/>
+                <path d="M14 8v8"/>
+                <path d="M18 5v14"/>
+                <path d="M22 10v4"/>
+            </svg>
+            <p class="empty-title">No recordings yet</p>
+            <p class="empty">Calls you take in Slack, Zoom, Teams, Telegram or a browser will be recorded here by themselves, each with a transcript of who said what.</p>
+        </div>
+    </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,709 @@
+/* Typed Up for Windows — Windows 11 Fluent 2 Design System */
+:root {
+    color-scheme: light dark;
+
+    /* Typography — Segoe UI Variable with fallbacks */
+    --font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-body: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-small: "Segoe UI Variable Small", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+
+    /* Light theme */
+    --paper-solid: #fbfaf9;
+
+    /* Fluent Card fills and borders */
+    --card-bg: rgba(255, 255, 255, 0.75);
+    --card-bg-hover: rgba(255, 255, 255, 0.95);
+    --card-border: rgba(0, 0, 0, 0.08);
+    --card-border-hover: rgba(0, 0, 0, 0.14);
+    --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
+
+    /* Text colors (contrast verified >= 4.5:1) */
+    --ink: #1c1a21;
+    --muted: #5f5a6b;
+    --line: #e6e1ec;
+
+    /* Brand accent */
+    --accent: #6a32a4;
+    --accent-hover: #58268c;
+    --accent-active: #481f70;
+    --on-accent: #ffffff;
+    --subtle-hover: rgba(0, 0, 0, 0.05);
+    --subtle-active: rgba(0, 0, 0, 0.08);
+
+    /* Standard controls */
+    --btn-bg: rgba(255, 255, 255, 0.82);
+    --btn-bg-hover: rgba(255, 255, 255, 1);
+    --btn-bg-active: rgba(238, 236, 242, 0.9);
+    --btn-border: rgba(0, 0, 0, 0.12);
+    --btn-border-bottom: rgba(0, 0, 0, 0.22);
+
+    /* Windows 11 Toggle switch */
+    --toggle-bg: rgba(0, 0, 0, 0.04);
+    --toggle-border: #8a8886;
+    --toggle-border-hover: #1c1a21;
+    --toggle-thumb: #5a5a5a;
+    --toggle-thumb-hover: #1c1a21;
+    --toggle-thumb-checked: #ffffff;
+
+    /* Status indicators */
+    --status-idle: #8e8998;
+    --warning: #bc4b09;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        /* Dark theme */
+        --paper-solid: #131117;
+
+        /* Fluent Card fills and borders */
+        --card-bg: rgba(255, 255, 255, 0.05);
+        --card-bg-hover: rgba(255, 255, 255, 0.085);
+        --card-border: rgba(255, 255, 255, 0.08);
+        --card-border-hover: rgba(255, 255, 255, 0.14);
+        --card-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+
+        /* Text colors (contrast verified >= 4.5:1) */
+        --ink: #f2edf7;
+        --muted: #a69fb1;
+        --line: #2d2836;
+
+        /* Brand accent */
+        --accent: #bb93e6;
+        --accent-hover: #caa8ee;
+        --accent-active: #af81e0;
+        --on-accent: #131117;
+        --subtle-hover: rgba(255, 255, 255, 0.07);
+        --subtle-active: rgba(255, 255, 255, 0.04);
+
+        /* Standard controls */
+        --btn-bg: rgba(255, 255, 255, 0.07);
+        --btn-bg-hover: rgba(255, 255, 255, 0.11);
+        --btn-bg-active: rgba(255, 255, 255, 0.04);
+        --btn-border: rgba(255, 255, 255, 0.1);
+        --btn-border-bottom: rgba(255, 255, 255, 0.06);
+
+        /* Windows 11 Toggle switch */
+        --toggle-bg: rgba(255, 255, 255, 0.06);
+        --toggle-border: #9e9d9b;
+        --toggle-border-hover: #ffffff;
+        --toggle-thumb: #d1d1d1;
+        --toggle-thumb-hover: #ffffff;
+        --toggle-thumb-checked: #131117;
+
+        /* Status indicators */
+        --status-idle: #756f80;
+        --warning: #fc9a5a;
+    }
+}
+
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
+html {
+    height: 100%;
+    background-color: transparent;
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    margin: 0;
+    min-height: 100%;
+    background-color: var(--paper-solid);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+body.settings {
+    background-color: var(--paper-solid);
+}
+
+/* ── Main Window Layout ────────────────────────────────────────────── */
+
+main {
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.app-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 2px;
+}
+
+.app-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.2;
+    color: var(--ink);
+}
+
+/* ── Icon Button (Settings gear) ───────────────────────────────────── */
+
+.icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    padding: 0;
+    transition: background-color 0.1s ease, color 0.1s ease, transform 0.05s ease;
+}
+
+.icon-button:hover {
+    background-color: var(--subtle-hover);
+    color: var(--ink);
+}
+
+.icon-button:active {
+    background-color: var(--subtle-active);
+    transform: scale(0.96);
+}
+
+.icon-button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* ── Fluent Cards ─────────────────────────────────────────────────── */
+
+.card {
+    background-color: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    box-shadow: var(--card-shadow);
+}
+
+/* ── Status Card ───────────────────────────────────────────────────── */
+
+.status-card {
+    padding: 16px 18px;
+}
+
+.status-indicator-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.status-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.status-dot-idle {
+    background-color: var(--status-idle);
+}
+
+/* Recording, as on the Mac: red. */
+.status-dot-live {
+    background-color: #e5484d;
+}
+
+.status-label {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink);
+}
+
+/* Stop / Record, at the end of the status line. */
+.status-action {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.status-note {
+    margin: 6px 0 0 19px;
+    font-family: var(--font-small);
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.4;
+}
+
+/* ── Recent Recordings Section ─────────────────────────────────────── */
+
+.recordings-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.section-header h2 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink);
+}
+
+.empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 60px 20px 64px;
+    border-radius: 8px;
+}
+
+.empty-icon {
+    color: var(--muted);
+    opacity: 0.55;
+    margin-bottom: 12px;
+}
+
+.empty-title {
+    margin: 0 0 6px 0;
+    font-family: var(--font-display);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+}
+
+.empty {
+    margin: 0;
+    font-family: var(--font-small);
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.5;
+    max-width: 36ch;
+}
+
+/* The model's line above the list, while speech recognition is not there yet. */
+.model-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    font-family: var(--font-small);
+    font-size: 13px;
+    color: var(--muted);
+}
+
+/* ── Recording rows, grouped by day ────────────────────────────────── */
+
+#list {
+    display: flex;
+    flex-direction: column;
+}
+
+/* The day stays at the top while its rows scroll under it, as on the Mac. */
+.day-title {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0;
+    padding: 10px 2px 6px;
+    background-color: var(--paper-solid);
+    font-family: var(--font-small);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.recording-group {
+    margin-bottom: 8px;
+    overflow: hidden;
+}
+
+.recording-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 56px;
+    padding: 8px 10px 8px 14px;
+}
+
+.recording-row + .recording-row {
+    border-top: 1px solid var(--card-border);
+}
+
+.recording-text {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+}
+
+.recording-name {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-weight: 600;
+    color: var(--ink);
+}
+
+.recording-meta {
+    font-family: var(--font-small);
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 34px;
+    height: 34px;
+    color: var(--muted);
+}
+
+.badge-failed, .badge-failed:hover {
+    color: var(--warning);
+}
+
+/* Transcribing: a small turning ring, as the Mac's ProgressView. */
+.spinner::after {
+    content: "";
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--line);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: turn 0.8s linear infinite;
+}
+
+@keyframes turn {
+    to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .spinner::after { animation-duration: 2.4s; }
+}
+
+/* ── Settings Window Layout ────────────────────────────────────────── */
+
+.settings main {
+    padding: 16px 22px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.settings section {
+    display: flex;
+    flex-direction: column;
+}
+
+.section-title {
+    margin: 8px 0 8px 2px;
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.card-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.setting-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 16px;
+    min-height: 44px;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+label.setting-card {
+    cursor: pointer;
+    user-select: none;
+}
+
+label.setting-card:hover {
+    background-color: var(--card-bg-hover);
+    border-color: var(--card-border-hover);
+}
+
+/* A long path stays on one line, cut in the middle of nowhere but readable in full on hover. */
+.folder-path {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.folder-error {
+    color: var(--warning);
+}
+
+/* Fluent progress bar: a thin track, the accent filling it; without a value it runs back and forth. */
+progress {
+    display: block;
+    width: 100%;
+    height: 4px;
+    margin-top: 6px;
+    border: 0;
+    border-radius: 2px;
+    overflow: hidden;
+    appearance: none;
+    background-color: var(--line);
+    color: var(--accent);
+}
+
+progress::-webkit-progress-bar {
+    background-color: var(--line);
+}
+
+progress::-webkit-progress-value {
+    background-color: var(--accent);
+    border-radius: 2px;
+    transition: width 0.2s ease;
+}
+
+progress:indeterminate::-webkit-progress-bar {
+    background-color: transparent; /* else it covers the running gradient below */
+}
+
+progress:indeterminate {
+    background-image: linear-gradient(90deg, transparent 0, var(--accent) 50%, transparent 100%);
+    background-size: 40% 100%;
+    background-repeat: no-repeat;
+    animation: progress-run 1.4s ease-in-out infinite;
+}
+
+@keyframes progress-run {
+    from { background-position: -40% 0; }
+    to { background-position: 140% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    progress:indeterminate { animation: none; background-size: 100% 100%; opacity: 0.5; }
+}
+
+.setting-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+}
+
+.name {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink);
+    line-height: 1.35;
+}
+
+.note {
+    font-family: var(--font-small);
+    font-size: 12.5px;
+    color: var(--muted);
+    line-height: 1.4;
+    max-width: 44ch;
+}
+
+/* No word left alone on a note's last line. */
+.settings .note {
+    text-wrap: pretty;
+}
+
+.version-card {
+    margin-top: 4px;
+}
+
+.version-value {
+    font-family: var(--font-body);
+    font-size: 13px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+/* ── Windows 11 Toggle Switch ──────────────────────────────────────── */
+
+input[type="checkbox"][role="switch"] {
+    appearance: none;
+    -webkit-appearance: none;
+    position: relative;
+    width: 40px;
+    height: 20px;
+    border-radius: 10px;
+    border: 1px solid var(--toggle-border);
+    background-color: var(--toggle-bg);
+    cursor: pointer;
+    outline: none;
+    margin: 0;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+input[type="checkbox"][role="switch"]::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background-color: var(--toggle-thumb);
+    transition: transform 0.16s cubic-bezier(0.2, 0.85, 0.32, 1.2), background-color 0.15s ease;
+}
+
+input[type="checkbox"][role="switch"]:hover {
+    border-color: var(--toggle-border-hover);
+}
+
+input[type="checkbox"][role="switch"]:hover::after {
+    background-color: var(--toggle-thumb-hover);
+}
+
+input[type="checkbox"][role="switch"]:checked {
+    background-color: var(--accent);
+    border-color: var(--accent);
+}
+
+input[type="checkbox"][role="switch"]:checked::after {
+    transform: translateX(20px);
+    background-color: var(--toggle-thumb-checked);
+}
+
+input[type="checkbox"][role="switch"]:checked:hover {
+    background-color: var(--accent-hover);
+    border-color: var(--accent-hover);
+}
+
+input[type="checkbox"][role="switch"]:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* ── Standard Buttons ──────────────────────────────────────────────── */
+
+.button, button {
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--ink);
+    background-color: var(--btn-bg);
+    border: 1px solid var(--btn-border);
+    border-bottom-color: var(--btn-border-bottom);
+    border-radius: 4px;
+    padding: 5px 14px;
+    cursor: pointer;
+    white-space: nowrap;
+    user-select: none;
+    transition: background-color 0.1s ease, border-color 0.1s ease, transform 0.05s ease;
+}
+
+.button:hover, button:hover {
+    background-color: var(--btn-bg-hover);
+    border-color: var(--btn-border-hover);
+}
+
+.button:active, button:active {
+    background-color: var(--btn-bg-active);
+    transform: scale(0.98);
+}
+
+.button:focus-visible, button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.button.accent, .button-accent {
+    background-color: var(--accent);
+    color: var(--on-accent);
+    border-color: var(--accent);
+}
+
+.button.accent:hover, .button-accent:hover {
+    background-color: var(--accent-hover);
+    border-color: var(--accent-hover);
+}
+
+.button.accent:active, .button-accent:active {
+    background-color: var(--accent-active);
+    border-color: var(--accent-active);
+}
+
+[hidden], button[hidden], .button[hidden] {
+    display: none !important;
+}
+
+/* ── Microphone picker and its level (Settings) ─────────────────────── */
+
+.microphone-card {
+    align-items: flex-start;
+}
+
+.microphone-card .setting-text {
+    gap: 6px;
+}
+
+.balanced {
+    text-wrap: pretty;
+}
+
+select {
+    font-family: var(--font-body);
+    font-size: 13px;
+    color: var(--ink);
+    background-color: var(--btn-bg);
+    border: 1px solid var(--btn-border);
+    border-bottom-color: var(--btn-border-bottom);
+    border-radius: 4px;
+    padding: 5px 8px;
+    max-width: 100%;
+}
+
+select:hover {
+    background-color: var(--btn-bg-hover);
+}
+
+select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+meter {
+    width: 100%;
+    height: 4px;
+}
+
+meter::-webkit-meter-bar {
+    height: 4px;
+    border: 0;
+    border-radius: 2px;
+    background: var(--line);
+}
+
+meter::-webkit-meter-optimum-value,
+meter::-webkit-meter-suboptimum-value,
+meter::-webkit-meter-even-less-good-value {
+    border-radius: 2px;
+    background: var(--accent);
+}

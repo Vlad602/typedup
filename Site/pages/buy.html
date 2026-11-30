@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+{{> head}}
+<title>Buy {{name}}</title>
+<meta name="robots" content="noindex">
+{{#if on_sale}}<meta http-equiv="refresh" content="0; url={{store_url}}">{{/if}}
+</head>
+<body>
+{{> top}}
+<main id="main" class="wrap center">
+{{#if on_sale}}
+    <h1>To the store…</h1>
+    <p>{{name}} is sold through Gumroad: {{price}}, once. If nothing happens, <a href="{{store_url}}">go to the store’s page</a>.</p>
+{{/if}}
+{{#unless on_sale}}
+    <h1>Not on sale yet.</h1>
+    <p>Licenses for {{name}} will be sold here soon: {{price}}, once. Until then the app can be downloaded and used free. The licenses are for the Mac app; the Windows app has no license key in this version.</p>
+    <div class="actions">
+        <a class="button main computer-only" href="{{download_url}}">Download for Mac</a>
+        <a class="button main computer-only" href="{{windows_download_url}}">Download for Windows</a>
+        <a class="button main phone-only" href="{{mail_link}}">Email yourself the link</a>
+        <a class="button plain" href="../">Back to the page</a>
+    </div>
+{{/unless}}
+</main>
+{{> foot}}
+</body>
+</html>

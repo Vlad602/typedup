@@ -1,0 +1,9 @@
+[package]
+name = "fake-call"
+version = "0.1.0"
+edition = "2021"
+description = "A stand-in call app for testing Typed Up's detection and recording"
+publish = false
+
+[dependencies]
+windows = { version = "0.62", features = ["Win32_Media_Audio", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant"] }

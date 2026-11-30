@@ -1,0 +1,8 @@
+# Typed Up: the public keys of releases. The app installs an update only from a list of releases
+# signed by one of them (Sources/RecorderLogic/ReleaseFeed.swift). The private halves are not in
+# this repository — see Scripts/release-key.sh.
+#
+# One key per line, base64; what follows it on the line is a note. A copy of the app trusts the
+# keys it was built with, so a list has to be signed with a key that every copy still in use
+# carries: a new key goes in here first, and signs lists only once the copies without it are gone.
+JtS2RirnVVeNVYwUveIZp087DszzmhBf+3mXbatuZh8=   2026-11-11

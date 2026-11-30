@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+{{> head}}
+<title>Refunds: {{name}}</title>
+<meta name="description" content="Your money back within {{refund_days}} days of buying {{name}}, without having to say why.">
+<link rel="canonical" href="https://{{domain}}/refunds/">
+</head>
+<body>
+{{> top}}
+<main id="main" class="narrow text">
+    <h1>Refunds</h1>
+    <p class="dated">Last updated {{updated_refunds}}</p>
+
+    <p class="short"><b>The short of it.</b> If {{name}} is not for you, write to us within {{refund_days}} days of buying and you get all of your money back. You do not have to say why.</p>
+
+    <h2>How to ask</h2>
+    <p>Write to {{> contact}} from the address you bought with, or tell us that address or the order number from the store’s receipt. That is all we need.</p>
+
+    <h2>How the money comes back</h2>
+    <p>The refund goes through Gumroad, the store that took the payment, to the card or account you paid with. We send it within three working days of your message; your bank may take a few more days to show it.</p>
+
+    <h2>What happens to the license</h2>
+    <p>A refund ends the license, and its key is no longer accepted. Your recordings and transcripts are not touched: they are files on your computer.</p>
+
+    <h2>After {{refund_days}} days</h2>
+    <p>Write anyway if something is broken. We will try to fix it, and if we cannot, we will look at a refund then too.</p>
+
+    <h2>Before you buy</h2>
+    <p>The app works in full, free, for {{trial_days}} days, long enough to find out whether it suits you before any money changes hands.</p>
+
+    <h2>Your rights under the law</h2>
+    <p>Nothing here takes away rights that the consumer law of your country gives you.</p>
+</main>
+{{> foot}}
+</body>
+</html>

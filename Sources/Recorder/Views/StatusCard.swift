@@ -1,0 +1,235 @@
+import SwiftUI
+import RecorderLogic
+
+struct StatusCard: View {
+    @Environment(AppState.self) private var app
+    @State private var showStartOptions = false
+    @State private var showVideoOptions = false
+
+    var body: some View {
+        @Bindable var license = app.license
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(indicatorColor)
+                    .frame(width: 10, height: 10)
+                Text(app.statusText)
+                    .font(.headline)
+                Spacer()
+            }
+
+            // Constant-height row: big timer on the left, controls aligned to the
+            // timer's baseline (the visible bottom line of the digits) on the right.
+            HStack(alignment: .bottom) {
+                Text(app.isRecording ? app.elapsedString : "00:00")
+                    .font(.system(size: 34, weight: .semibold, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(app.isRecording ? .primary : .secondary)
+                    .alignmentGuide(.bottom) { $0[.firstTextBaseline] }
+                Spacer()
+                controls
+            }
+
+            if !app.isRecording, app.needsPermissions {
+                // Stays until both are granted: without them a call can't be recorded at all.
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("Can’t record yet — \(AppInfo.name) needs your microphone and the call’s sound.")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Button("Set Up…") { app.setupVisible = true }
+                        .controlSize(.small)
+                }
+            } else if !app.isRecording, let error = app.lastErrorText {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if !app.isRecording {
+                licenseLine
+            }
+        }
+        // (Its own view, its own sheet: the welcome sheet and the screen picker sit elsewhere.)
+        .sheet(isPresented: $license.sheetVisible) {
+            LicenseView { app.license.sheetVisible = false }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(.white.opacity(0.08), lineWidth: 1)
+        )
+    }
+
+    /// The free trial: how long is left, quietly; once it is over — why nothing is recorded and
+    /// the two ways out. Nothing in a copy that is licensed or not sold.
+    @ViewBuilder private var licenseLine: some View {
+        switch app.license.standing {
+        case .trial(let days):
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(LicenseRow.trialTitle(days))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                Button("Buy…") { app.license.buy() }
+                    .controlSize(.small)
+            }
+        case .trialEnded:
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("The free trial has ended. New calls are not recorded; what you have recorded stays.")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                Button("Buy…") { app.license.buy() }
+                    .controlSize(.small)
+                Button("Enter Key…") { app.license.sheetVisible = true }
+                    .controlSize(.small)
+            }
+        case .notSold, .licensed:
+            EmptyView()
+        }
+    }
+
+    private var indicatorColor: Color {
+        guard app.isRecording else { return .secondary.opacity(0.4) }
+        return app.isPaused ? .orange : .red
+    }
+
+    @ViewBuilder private var controls: some View {
+        if !app.isRecording {
+            // The `main` Start button, unchanged, with a chevron added to the RIGHT of the
+            // record dot (vertically centered with it); tapping opens the audio/video dropdown.
+            Button {
+                showStartOptions.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "record.circle.fill")
+                        .frame(width: 20, height: 20)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .tint(.red)
+            .help("Start recording")
+            .popover(isPresented: $showStartOptions, arrowEdge: .bottom) {
+                optionList {
+                    optionRow("Start audio record", icon: "waveform") {
+                        showStartOptions = false; app.startRecording()
+                    }
+                    optionRow("Start video record", icon: "display") {
+                        showStartOptions = false; app.startScreenRecording()
+                    }
+                }
+            }
+        } else {
+            screenControl
+            if app.isPaused {
+                iconButton("play.fill", help: "Resume", tint: .accentColor) {
+                    app.resumeRecording()
+                }
+            } else {
+                iconButton("pause.fill", help: "Pause", tint: .accentColor) {
+                    app.pauseRecording()
+                }
+            }
+            iconButton("stop.fill", help: "Stop and save", tint: .red) {
+                app.stopRecording(userInitiated: true)
+            }
+        }
+    }
+
+    /// While recording: audio-only shows a plain "Start screen record" monitor button;
+    /// once screen capture is live it becomes a monitor-with-red-dot button (chevron on the
+    /// left) whose popover stops the screen recording or changes the captured window.
+    /// Placeholder (screen stopped mid-recording) reads as audio-only — the monitor button
+    /// re-enables it.
+    @ViewBuilder private var screenControl: some View {
+        if app.screenCaptureState == .capturing {
+            Button {
+                showVideoOptions.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "display").font(.system(size: 15, weight: .semibold))
+                        .overlay(alignment: .topTrailing) {
+                            Circle().fill(.red).frame(width: 6, height: 6).offset(x: 1, y: -1)
+                        }
+                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
+                }
+                .frame(height: 20)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .help("Screen recording")
+            .popover(isPresented: $showVideoOptions, arrowEdge: .bottom) {
+                optionList {
+                    optionRow("Stop screen recording", icon: "stop.circle") {
+                        showVideoOptions = false; app.disableScreenCapture()
+                    }
+                    optionRow("Change recorded window", icon: "macwindow") {
+                        showVideoOptions = false; app.pickAndEnableScreen()
+                    }
+                }
+            }
+        } else {
+            iconButton("display", help: "Start screen record", tint: .accentColor) {
+                app.pickAndEnableScreen()
+            }
+        }
+    }
+
+    /// Popover container for a dropdown's options.
+    private func optionList<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 2) { content() }
+            .padding(6)
+            .frame(width: 210)
+    }
+
+    /// One popover row styled like a menu item (icon + label, full-width, hover highlight).
+    private func optionRow(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        OptionRow(title: title, icon: icon, action: action)
+    }
+
+    /// Plain icon control (Pause / Resume / Stop / Start screen record) — the system
+    /// bordered style used on `main`.
+    private func iconButton(_ systemName: String, help: String, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .frame(width: 20, height: 20)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .tint(tint)
+        .help(help)
+        .accessibilityLabel(help)
+    }
+}
+
+/// A popover dropdown row with a native-style hover highlight (accent fill + white text).
+private struct OptionRow: View {
+    let title: String
+    let icon: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .foregroundStyle(hovering ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.primary))
+                .background(hovering ? Color.accentColor : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "Typed Up",
+  "domain": "typedup.pages.dev",
+  "selling": false,
+
+  "price": "$29",
+  "trial_days": 14,
+  "refund_days": 30,
+
+  "download_url": "https://typedup.pages.dev/TypedUp.dmg",
+  "windows_download_url": "https://typedup.pages.dev/windows/TypedUp-x64-setup.exe",
+  "windows_arm64_download_url": "https://typedup.pages.dev/windows/TypedUp-arm64-setup.exe",
+  "min_macos": "15",
+
+  "store_url": "",
+  "support_email": "",
+  "seller_name": "",
+  "seller_country": "",
+  "governing_law": "",
+  "hosting_provider": "Cloudflare",
+
+  "notarized": false,
+
+  "updated_terms": "11 November 2026",
+  "updated_privacy": "11 November 2026",
+  "updated_refunds": "11 November 2026"
+}

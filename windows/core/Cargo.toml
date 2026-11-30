@@ -1,0 +1,8 @@
+[package]
+name = "typedup-core"
+version = "0.1.0"
+edition = "2021"
+description = "Typed Up for Windows: the logic shared in behaviour with the Mac app"
+publish = false
+
+[dependencies]

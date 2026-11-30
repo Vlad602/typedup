@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+{{> head}}
+<title>{{name}}: your calls, typed up. On Mac and Windows.</title>
+<meta name="description" content="{{name}} records your calls by itself and writes down who said what. No bot joins the call, and recordings and transcripts stay on your computer. For Mac and Windows.{{#if selling}} Free for {{trial_days}} days, then {{price}} once.{{/if}}">
+<link rel="canonical" href="https://{{domain}}/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{name}}: your calls, typed up.">
+<meta property="og:description" content="Records your calls by itself and writes down who said what. No bot, no cloud: everything stays on your computer. For Mac and Windows.">
+<meta property="og:url" content="https://{{domain}}/">
+<meta property="og:image" content="https://{{domain}}/assets/shots/social.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{name}}: your calls, typed up, and the app's window on a Mac during a call.">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+{{> top}}
+
+<main id="main">
+<div class="wrap hero">
+    <div>
+        <p class="eyebrow">For Mac and Windows</p>
+        <h1>Your calls, typed&nbsp;up.</h1>
+        <p class="lead">{{name}} records your calls by itself and writes down who said what. <strong>No bot joins the call.</strong> Recordings and transcripts <strong>stay on your computer</strong>.</p>
+        <div class="actions">
+            <a class="button main computer-only" href="{{download_url}}">Download for Mac</a>
+            <a class="button main computer-only" href="{{windows_download_url}}">Download for Windows</a>
+            {{#if selling}}<a class="button plain" href="#price">{{price}}, once</a>{{/if}}
+        </div>
+        <p class="phone-only phone-note"><b>{{name}} is an app for Mac and Windows.</b> Open this page on your computer to download it, or <a href="{{mail_link}}">email yourself the link</a>.</p>
+        <p class="fine">Mac: macOS {{min_macos}} or later, Apple silicon. Windows: 10 or 11, an early version. No account{{#if selling}}, no subscription{{/if}}.{{#if selling}} The Mac app is free for {{trial_days}} days.{{/if}}</p>
+        <p class="fine">Windows on Arm? <a href="{{windows_arm64_download_url}}">Get the Arm64 installer.</a> If Windows says it protected your PC: More info, then Run anyway (<a href="#questions">details below</a>).</p>
+    </div>
+
+    <div class="shot">
+        <picture>
+            <source srcset="{{root}}assets/shots/window-dark.png" media="(prefers-color-scheme: dark)">
+            <img class="window" src="{{root}}assets/shots/window-light.png" width="396" height="700" alt="The {{name}} window on a Mac during a call: recording for 12 minutes 41 seconds, and the recent recordings below. The last one is still being typed up, and the rest have their transcripts ready.">
+        </picture>
+        <div class="sheet" role="img" aria-label="The transcript of one of them: each line has who spoke, when, and what they said.">
+            <div class="file" aria-hidden="true">
+                <svg width="14" height="16" viewBox="0 0 14 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M1.7 1.7h6.6l4 4v8.6H1.7z"/><path d="M8.3 1.7v4h4"/></svg>
+                Weekly sync.txt
+            </div>
+            <ol aria-hidden="true">
+                <li><b class="me">Me</b> <time>[00:04]</time>: Dana, can you hear me all right?</li>
+                <li><b>Dana</b> <time>[00:07]</time>: Loud and clear. Shall we start?</li>
+                <li><b class="me">Me</b> <time>[00:11]</time>: Yes. First thing: the launch date.</li>
+                <li><b>Dana</b> <time>[00:14]</time>: Still the fourteenth. The release notes are the only thing left.</li>
+                <li><b class="other">Speaker 3</b> <time>[00:32]</time>: I can have it ready by Tuesday.</li>
+            </ol>
+        </div>
+    </div>
+</div>
+
+<section id="how" class="band">
+    <div class="wrap">
+        <h2 class="heading">You talk. It keeps the record.</h2>
+        <div class="three">
+            <article>
+                <span class="num">1</span>
+                <h3>It starts by itself</h3>
+                <p>When a call begins, {{name}} starts recording, and stops when the call ends. On a Mac it picks up calls in {{apps}}, or in a browser tab, like Google Meet. On Windows, for now, it picks up calls in Slack; the other apps and browser tabs are not confirmed there yet.</p>
+                <p>A dropped connection doesn’t cut the recording in two: it waits half a minute for the call to come back.</p>
+            </article>
+            <article>
+                <span class="num">2</span>
+                <h3>It writes down who said what</h3>
+                <p>Every recording becomes a text file: a line per turn, with the time and the speaker. You and the other side are heard on separate tracks, so nobody’s words end up in the wrong mouth.</p>
+                <p>On a Mac, people get their names when the conversation gives them away: someone is called by name and answers. The rest are Speaker 2, Speaker 3. With 8 GB of memory this part is off until you switch it on. On Windows, for now, you are told apart from the other side, but not the others from each other: everyone on the call besides you is one Speaker, and nobody gets a name.</p>
+            </article>
+            <article>
+                <span class="num">3</span>
+                <h3>It stays on your computer</h3>
+                <p>Speech is recognized by a model that runs on your computer. There is no account and no cloud, and once set up, {{name}} works with the network off.</p>
+                <p>The audio and the text are plain files in a folder you can choose. They are yours to keep, search, or hand to anything else.</p>
+            </article>
+        </div>
+    </div>
+</section>
+
+<section>
+    <div class="wrap">
+        <h2 class="heading">The rest, briefly.</h2>
+        <ul class="also">
+            <li><b>Both sides, heard once</b><span>If the call plays through your speakers, the microphone hears the other person a second time. On a Mac, that echo is taken out before the two sides are mixed. On Windows it is not yet.</span></li>
+            <li><b>Your hand on it when you want</b><span>On a Mac, start, pause and stop a recording yourself. On Windows, stop and start. On both, you can switch the automatic start off.</span></li>
+            <li><b>A folder for each app</b><span>On a Mac, Zoom calls can go to one folder and Telegram calls to another, each with its transcript beside it. On Windows there is one folder, which you can change.</span></li>
+            <li><b>The screen too, if you ask</b><span>On a Mac, add a video of a window or a screen to a recording. It is never recorded unless you start it. Not on Windows yet.</span></li>
+            <li><b>In the language spoken</b><span>The language is worked out for each side of the call, so a call in two languages comes out in two.</span></li>
+            <li><b>Out of the way</b><span>It lives in the menu bar on a Mac and in the system tray on Windows, and starts when you sign in to your computer. On a Mac the icon turns red while it records; on Windows the icon’s tooltip says what it is doing.</span></li>
+            <li><b>Listen back</b><span>On a Mac, play any recording from the list, rename it, or show its files in Finder. On Windows, the list opens a recording’s transcript or its folder in Explorer.</span></li>
+            <li><b>Updates</b><span>A new version is installed while you are away from the computer. On a Mac, if it fails to start, the one you had is put back.</span></li>
+        </ul>
+    </div>
+</section>
+
+<section id="private" class="band">
+    <div class="wrap">
+        <h2 class="heading">What leaves your computer fits in {{#if selling}}three{{/if}}{{#unless selling}}two{{/unless}} lines.</h2>
+        <p class="under">Not your recordings, not your transcripts, not who you talk to. {{name}} has no analytics and no server that could receive them. This is everything it ever asks the network for, on a Mac and on Windows alike:</p>
+        <table class="net">
+            <thead><tr><th scope="col">What</th><th scope="col">When</th><th scope="col">What is sent</th></tr></thead>
+            <tbody>
+                <tr><th scope="row">The models</th><td>Once: at first launch, and on a Mac when names are switched&nbsp;on</td><td>A download from Hugging Face. On a Mac: the speech models, about 0.7 GB, and the names model, 2.5 GB, if names of people are on. On Windows: one speech model, about 0.6 GB. Nothing of yours goes up.</td></tr>
+                <tr><th scope="row">A look for a new version</th><td>Up to twice an hour (you can switch it off)</td><td>A request for a small list of releases from {{updates_host}}. No identifier of you or your copy.</td></tr>
+{{#if selling}}                <tr><th scope="row">Your license key</th><td>Once, when you enter it</td><td>The key itself, to the store that sold it. It is never asked again. (The Mac app only: the Windows app has no license key yet.)</td></tr>{{/if}}
+            </tbody>
+        </table>
+        <p class="under">One more, outside the app: if a Windows PC lacks Microsoft’s WebView2, the installer downloads it from Microsoft. The whole of it, in full sentences: <a href="privacy/">Privacy</a>.</p>
+    </div>
+</section>
+
+{{#if selling}}
+<section id="price">
+    <div class="wrap">
+        <div class="price">
+            <div>
+                <div class="amount">{{price}}<small>once</small></div>
+                <p>The Mac app is free for {{trial_days}} days, with no account and no card. After that, new calls are not recorded until you buy. Everything you have already recorded stays yours, with its transcripts, either way. The Windows app has no trial and no license key in this version.</p>
+                <p>One license is for one person, on as many of your own Macs as you like. Changed your mind within {{refund_days}} days? <a href="refunds/">You get your money back.</a></p>
+            </div>
+            <div class="actions">
+                <a class="button main computer-only" href="{{download_url}}">Download for Mac</a>
+                <a class="button main computer-only" href="{{windows_download_url}}">Download for Windows</a>
+                <a class="button main phone-only" href="{{mail_link}}">Email yourself the link</a>
+                <a class="button plain" href="buy/">Buy a license</a>
+            </div>
+        </div>
+    </div>
+</section>
+{{/if}}
+
+<section>
+    <div class="wrap">
+        <h2 class="heading">What it needs.</h2>
+        <ul class="also">
+            <li><b>A Mac with Apple silicon, or a Windows PC</b><span>macOS {{min_macos}} or later; Intel Macs are not supported. Or Windows 10 or 11, on a 64-bit x64 or Arm64 PC. On x64, the processor needs AVX2: without it, recording works but typing up does not. It installs for your account only, with no administrator rights.</span></li>
+            <li><b>Disk space for the model</b><span>About 3.5 GB on a Mac, or about 1 GB without the names model. About 0.6 GB on Windows. It is downloaded once and then works offline.</span></li>
+            <li><b>Memory, on a Mac</b><span>With 16 GB or more, everything is on. With 8 GB, names of other people are off unless you switch them on: working them out takes over 3 GB for a short while after each call.</span></li>
+            <li><b>Your microphone and the sound of the call</b><span>On a Mac, two permissions: the microphone, for your voice, and system audio, for the other people on the call. Your screen is not part of it: macOS asks about screen recording only if you start a video. On Windows, it records from your default microphone and the sound your PC plays.</span></li>
+            <li><b>A few minutes after the call</b><span>On a Mac with an M1 Pro, a 47-minute call is typed up in about 8 minutes, in the background. On Windows it runs on the processor, also in the background, so how long it takes depends on the PC.</span></li>
+        </ul>
+        <figure class="first-run">
+            <picture>
+                <source srcset="{{root}}assets/shots/welcome-dark.png" media="(prefers-color-scheme: dark)">
+                <img src="{{root}}assets/shots/welcome-light.png" width="470" height="591" loading="lazy" alt="The welcome sheet of the Mac app on first launch: Microphone and System Audio, each with an Allow button and a line about what it is for; Open at login; speech recognition downloading, 37%; names in transcripts waiting for it.">
+            </picture>
+            <figcaption><b>The first minute on a Mac.</b> One sheet asks for the two permissions, each with a line about what it is for. Speech recognition downloads by itself in the meantime, and the names model after it. Then you close the sheet, and the next call is recorded.</figcaption>
+        </figure>
+        <p class="note" style="margin-top:2.2rem"><b>Tell people you are recording.</b> In many places the law requires everyone’s consent. {{name}} cannot know the rules where you and the others are. That part is yours.</p>
+    </div>
+</section>
+
+<section id="questions" class="band">
+    <div class="narrow">
+        <h2>Questions.</h2>
+        <div class="faq">
+            <details>
+                <summary>Does a bot join my call?</summary>
+                <div class="answer"><p>No. Nothing joins the call and nobody on it sees anything. {{name}} records the sound your computer plays and the sound of your microphone, on your computer.</p></div>
+            </details>
+            <details>
+                <summary>Is anything uploaded?</summary>
+                <div class="answer"><p>No. Recordings and transcripts never leave your computer: the speech recognition runs on it. The {{#if selling}}three{{/if}}{{#unless selling}}two{{/unless}} things {{name}} does ask the network for are <a href="#private">listed above</a>.</p></div>
+            </details>
+            <details>
+                <summary>Which apps does it pick up calls in?</summary>
+                <div class="answer"><p>On a Mac: {{apps}}, and calls in a browser tab (Google Meet, Zoom in the browser and the like) in {{browsers}}.</p><p>On Windows, for now: Slack. Other apps and browser tabs are not confirmed on Windows yet.</p><p>On a Mac, a call anywhere else can be recorded by pressing Start.</p></div>
+            </details>
+            <details>
+                <summary>Which languages?</summary>
+                <div class="answer"><p>The speech model is Whisper, which covers about a hundred languages, and {{name}} works out the language of each side of the call by itself.</p><p>We use it every day in Russian and have checked it on test calls in English, German and Ukrainian. On a Mac, names in transcripts work for names written in Latin or Cyrillic letters.</p></div>
+            </details>
+            <details>
+                <summary>Where are my recordings?</summary>
+                <div class="answer"><p>On a Mac: in a folder on your Mac, audio as .m4a and transcripts as .txt. You can choose a folder for each app in Settings, and any recording can be shown in Finder from its menu.</p><p>On Windows: in <code>%LOCALAPPDATA%\app.typedup.windows\Recordings</code> unless you pick another folder in Settings, with each transcript (.txt) beside its audio (.m4a). The list in the window opens the folder in&nbsp;Explorer.</p></div>
+            </details>
+{{#if selling}}
+            <details>
+                <summary>What happens when the {{trial_days}} days are over?</summary>
+                <div class="answer"><p>On a Mac, new calls are not recorded until you enter a license key. Nothing else stops: what you have recorded stays, plays, and keeps its transcripts. The Windows app has no trial and no license key in this version.</p></div>
+            </details>
+            <details>
+                <summary>Can I use it on more than one Mac?</summary>
+                <div class="answer"><p>Yes. A license is for one person: enter your key on each Mac that is yours.</p></div>
+            </details>
+{{/if}}
+            <details>
+                <summary>Does it work without the internet?</summary>
+                <div class="answer"><p>Yes, once the model is downloaded. Recording and transcription need no connection at all.</p></div>
+            </details>
+{{#unless notarized}}
+            <details>
+                <summary>macOS says it can’t check the app. What do I do?</summary>
+                <div class="answer">
+                    <p>{{name}} is not yet registered with Apple, so the first time you open it macOS refuses. To let it through:</p>
+                    <ol>
+                        <li>Open {{name}} once and close the warning.</li>
+                        <li>Open System Settings → Privacy &amp; Security and scroll down.</li>
+                        <li>Next to “{{name}} was blocked…”, press Open Anyway.</li>
+                    </ol>
+                    <p>This is needed once. We are working on making it unnecessary.</p>
+                </div>
+            </details>
+{{/unless}}
+            <details id="smartscreen">
+                <summary>Windows says “Windows protected your PC”. What do I do?</summary>
+                <div class="answer">
+                    <p>The Windows installer is not signed with a Microsoft certificate, so Windows SmartScreen warns about it. To run it anyway:</p>
+                    <ol>
+                        <li>In the blue window, press More info.</li>
+                        <li>Press Run anyway.</li>
+                    </ol>
+                    <p>This only concerns the installer you download from this page.</p>
+                </div>
+            </details>
+{{#if selling}}
+            <details>
+                <summary>How do I get help?</summary>
+                <div class="answer"><p>Write to {{> contact}}. On a Mac, if something went wrong, Settings → Help → Save… makes one file to attach: the app’s log and what is set up on your Mac, with no audio, no transcripts, no names of recordings.</p></div>
+            </details>
+{{/if}}
+        </div>
+    </div>
+</section>
+
+{{#unless selling}}
+<section>
+    <div class="wrap center">
+        <h2 class="heading">Try it on your next call.</h2>
+        <div class="actions">
+            <a class="button main computer-only" href="{{download_url}}">Download for Mac</a>
+            <a class="button main computer-only" href="{{windows_download_url}}">Download for Windows</a>
+            <a class="button main phone-only" href="{{mail_link}}">Email yourself the link</a>
+        </div>
+        <p class="fine">Windows on Arm? <a href="{{windows_arm64_download_url}}">Get the Arm64 installer.</a></p>
+    </div>
+</section>
+{{/unless}}
+</main>
+
+{{> foot}}
+</body>
+</html>

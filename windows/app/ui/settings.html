@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Typed Up Settings</title>
+<link rel="stylesheet" href="style.css">
+<script src="errors.js"></script>
+<script src="settings.js" defer></script>
+<script src="microphone.js" defer></script>
+</head>
+<body class="settings">
+<main>
+    <section aria-labelledby="general-heading">
+        <h2 id="general-heading" class="section-title">General</h2>
+        <label class="card setting-card" for="open-at-login">
+            <div class="setting-text">
+                <span class="name">Open at login</span>
+                <span class="note">Start Typed Up when you sign in to Windows</span>
+            </div>
+            <input type="checkbox" role="switch" id="open-at-login" aria-label="Open at login">
+        </label>
+    </section>
+
+    <section aria-labelledby="recordings-heading">
+        <h2 id="recordings-heading" class="section-title">Recordings</h2>
+        <div class="card setting-card">
+            <div class="setting-text">
+                <span class="name">Recordings folder</span>
+                <span class="note folder-path" id="recordings-folder"></span>
+                <span class="note folder-error" id="folder-error" role="alert" hidden></span>
+            </div>
+            <button type="button" id="use-default" hidden>Use Default</button>
+            <button type="button" id="change-folder">Change…</button>
+        </div>
+    </section>
+
+    <section aria-labelledby="recording-heading">
+        <h2 id="recording-heading" class="section-title">Recording</h2>
+        <div class="card setting-card microphone-card">
+            <div class="setting-text">
+                <label class="name" for="microphone">Microphone (your voice)</label>
+                <select id="microphone"></select>
+                <meter id="microphone-level" min="0" max="1" low="0.5" high="0.9" optimum="0.6" value="0" aria-label="Microphone level" hidden></meter>
+                <span class="note balanced" id="microphone-error" role="alert" hidden></span>
+                <span class="note balanced">The other side (system output) is always recorded. This only picks the device for your own voice, useful if your call app uses a virtual microphone. Applies to new recordings.</span>
+            </div>
+            <button type="button" id="microphone-test" aria-pressed="false">Test</button>
+        </div>
+    </section>
+
+    <section aria-labelledby="transcripts-heading">
+        <h2 id="transcripts-heading" class="section-title">Transcripts</h2>
+        <div class="card setting-card" aria-live="polite">
+            <div class="setting-text">
+                <span class="name">Speech recognition</span>
+                <span class="note" id="model-detail"></span>
+                <progress id="model-progress" max="100" hidden></progress>
+            </div>
+            <button type="button" id="model-retry" hidden>Retry</button>
+        </div>
+    </section>
+
+    <section aria-labelledby="updates-heading">
+        <h2 id="updates-heading" class="section-title">Updates</h2>
+        <div class="card-stack">
+            <label class="card setting-card" for="update-automatically">
+                <div class="setting-text">
+                    <span class="name">Update automatically</span>
+                    <span class="note">Typed Up looks for a new version every 30 minutes and installs it when you are away from the computer. Nothing about you or your recordings is sent.</span>
+                </div>
+                <input type="checkbox" role="switch" id="update-automatically" aria-label="Update automatically">
+            </label>
+            <div class="card setting-card" aria-live="polite">
+                <div class="setting-text">
+                    <span class="name" id="update-title"></span>
+                    <span class="note" id="update-detail"></span>
+                </div>
+                <button type="button" id="update-button" class="button" hidden></button>
+            </div>
+        </div>
+    </section>
+
+    <section aria-labelledby="help-heading">
+        <h2 id="help-heading" class="section-title">Help</h2>
+        <div class="card setting-card">
+            <div class="setting-text">
+                <span class="name">Diagnostics</span>
+                <span class="note">One file to send when something goes wrong: the app’s log and what is set up on this computer. No audio, no transcripts, no names of recordings.</span>
+                <span class="note" id="diagnostics-status" role="status"></span>
+            </div>
+            <button type="button" id="open-log-folder">Open Log Folder</button>
+            <button type="button" id="save-diagnostics">Save…</button>
+        </div>
+    </section>
+
+    <section aria-label="About">
+        <div class="card setting-card version-card">
+            <div class="setting-text">
+                <span class="name">Version</span>
+            </div>
+            <span class="version-value" id="version"></span>
+        </div>
+    </section>
+</main>
+</body>
+</html>

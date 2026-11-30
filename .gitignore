@@ -1,0 +1,14 @@
+.build/
+*.app/
+.DS_Store
+Recorder.zip
+# Built by Scripts/build-webrtc.sh and Scripts/build-llama.sh
+/Vendor/
+# Releases made by Scripts/release.sh (and test ones)
+/dist/
+/dist-test/
+# wrangler's cache, left by Scripts/publish.sh (the account id); an untracked file stops release.sh
+/.wrangler/
+# Rust build output and Tauri-generated schemas (windows/app)
+/windows/target/
+/windows/app/src-tauri/gen/

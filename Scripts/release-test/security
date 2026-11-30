@@ -1,0 +1,10 @@
+#!/bin/bash
+# Stand-in: the real tool, plus one made-up Developer ID identity in the list of signing identities
+# (and, asked for that identity's certificate, the certificate that really signs: "Recorder Dev").
+if [[ "$1" == "find-identity" ]]; then
+    /usr/bin/security "$@" | grep -v "valid identities found"
+    echo "  9) 0000000000000000000000000000000000000000 \"$STUB_IDENTITY\""
+    exit 0
+fi
+if [[ "$1" == "find-certificate" ]]; then /usr/bin/security find-certificate -c "Recorder Dev" -p; exit $?; fi
+exec /usr/bin/security "$@"

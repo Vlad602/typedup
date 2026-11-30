@@ -1,0 +1,116 @@
+// The main window (index.html): the status card follows call detection (src/detect.rs) and stops or
+// starts a recording; the switch is auto-capture (src/settings.rs); the list
+// shows the Recordings folder (src/recordings.rs), as the Mac's "Recent recordings" does.
+const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
+
+const draw = ({ text, live, recording, auto_capture }) => {
+    document.getElementById('status').textContent = text;
+    document.querySelector('.status-dot').classList.toggle('status-dot-live', recording);
+    const note = document.querySelector('.status-note');
+    note.hidden = live;
+    note.textContent = auto_capture ? 'Ready to record when a call starts.' : 'Calls are not recorded by themselves — the switch below turns it on.';
+    document.getElementById('stop').hidden = !recording;
+    document.getElementById('record').hidden = !live || recording;
+    document.getElementById('auto-capture').checked = auto_capture;
+};
+const status = () => invoke('call_status').then(draw);
+
+// The Mac's words and formats (RecordingsListView): "Nov 27, 2026, 09:00 · 12 min 05 s".
+const when = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long' });
+const two = (n) => String(n).padStart(2, '0');
+const length = (seconds) => {
+    const total = Math.round(seconds), h = Math.floor(total / 3600), m = Math.floor(total % 3600 / 60), s = total % 60;
+    return h > 0 ? `${h} h ${two(m)} min` : m > 0 ? `${m} min ${two(s)} s` : `${s} s`;
+};
+// Today, Yesterday, within a month "07.07 Tuesday", older "19.07.2006".
+const dayTitle = (day, today) => {
+    const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
+    // A month back as the Mac's calendar counts it: Mar 31 → Feb 28, not into March.
+    const monthAgo = new Date(today.getFullYear(), today.getMonth() - 1, Math.min(today.getDate(), new Date(today.getFullYear(), today.getMonth(), 0).getDate()));
+    if (+day === +today) return 'Today';
+    if (+day === +yesterday) return 'Yesterday';
+    const dm = `${two(day.getDate())}.${two(day.getMonth() + 1)}`;
+    return day < monthAgo ? `${dm}.${day.getFullYear()}` : `${dm} ${weekday.format(day)}`;
+};
+const startOfDay = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+
+const icon = (paths) => `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const icons = {
+    queued: icon('<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>'),
+    done: icon('<path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1Z"/><path d="M5 6.5h6M5 8.5h4"/>'),
+    failed: icon('<path d="M8 2.5 14 13H2L8 2.5Z"/><path d="M8 6.5v3M8 11.2v.1"/>'),
+};
+
+let modelReady = false;
+const badge = (row) => {
+    switch (row.transcript) {
+        case 'done':
+            return button('badge', 'Open transcription', icons.done, () => invoke('open_transcript', { path: row.path }));
+        case 'failed':
+            return button('badge badge-failed', 'Transcription failed — click to retry', icons.failed, () => invoke('retry_transcript', { path: row.path }), 'Retry transcription');
+        case 'running':
+            return element('span', { className: 'badge spinner', title: 'Transcribing', role: 'img', ariaLabel: 'Transcribing' });
+        default: {
+            const title = modelReady ? 'Transcription queued' : 'Waiting for speech recognition to be ready';
+            return element('span', { className: 'badge', title, role: 'img', ariaLabel: title, innerHTML: icons.queued });
+        }
+    }
+};
+const element = (tag, props) => Object.assign(document.createElement(tag), props);
+const button = (className, title, svg, onClick, label = title) => {
+    const b = element('button', { type: 'button', className: `icon-button ${className}`, title, ariaLabel: label, innerHTML: svg });
+    b.addEventListener('click', () => onClick().catch((error) => console.error(error)));
+    return b;
+};
+
+const list = async () => {
+    const listing = await invoke('recordings');
+    modelReady = listing.model_ready;
+    document.getElementById('model-line').hidden = !listing.model;
+    document.getElementById('model-text').textContent = listing.model ?? '';
+    document.getElementById('model-retry').hidden = !listing.model_retry;
+    document.getElementById('empty').hidden = listing.rows.length > 0;
+    const today = startOfDay(new Date());
+    const groups = [];
+    let shownDay = null;
+    for (const row of listing.rows) {
+        const started = new Date(row.started), day = startOfDay(started);
+        if (+day !== shownDay) {
+            shownDay = +day;
+            groups.push(element('h3', { className: 'day-title', textContent: dayTitle(day, today) }));
+            groups.push(element('div', { className: 'card recording-group' }));
+        }
+        const line = element('div', { className: 'recording-row' });
+        const text = element('div', { className: 'recording-text' });
+        text.append(element('span', { className: 'recording-name', textContent: row.name, title: row.name }),
+            element('span', { className: 'recording-meta', textContent: `${when.format(started)} · ${length(row.seconds)}` }));
+        line.append(text, badge(row));
+        groups[groups.length - 1].append(line);
+    }
+    document.getElementById('list').replaceChildren(...groups);
+};
+// Two changes close together give one look, and looks go one after another: an older answer never
+// paints over a newer one.
+let pending = null, looking = Promise.resolve();
+const refresh = () => {
+    pending ??= setTimeout(() => {
+        pending = null;
+        looking = looking.then(list).catch((error) => console.error(error));
+    }, 100);
+};
+
+document.getElementById('open-settings').addEventListener('click', () => invoke('open_settings'));
+document.getElementById('stop').addEventListener('click', () => invoke('stop_recording'));
+document.getElementById('record').addEventListener('click', () => invoke('start_recording'));
+// A switch shows what took, not what was clicked: a refusal leaves it as it was.
+document.getElementById('auto-capture').addEventListener('change', (e) =>
+    invoke('set_auto_capture', { on: e.target.checked }).catch((error) => console.error(error)).finally(status));
+document.getElementById('open-folder').addEventListener('click', () => invoke('open_recordings_folder'));
+document.getElementById('model-retry').addEventListener('click', () => invoke('retry_model'));
+// "Today" moves on by itself: a look each time the window comes back.
+window.addEventListener('focus', refresh);
+// Listening first: a change between the two would otherwise be lost.
+listen('call-changed', (event) => draw(event.payload)).then(status);
+listen('recordings-changed', refresh).then(refresh);

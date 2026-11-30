@@ -1,0 +1,198 @@
+// Typed Up for Windows: lives in the tray; the window shows when it is opened, and closing it only
+// hides it — the app keeps running, as the Mac app does in the menu bar.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod audio;
+mod detect;
+mod diagnostics;
+mod microphone;
+mod models;
+mod recorder;
+mod recordings;
+mod settings;
+mod transcription;
+mod updates;
+mod worker;
+mod writer;
+
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, WindowEvent};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
+
+/// What the sign-in entry passes: started by Windows, so no window — only the tray icon.
+const BACKGROUND: &str = "--background";
+
+/// How much the app's own code (and its windows' scripts) writes into the log; the libraries write Info.
+// shortcut: Debug for the first weeks of Windows testers (2026-11-30); lower to Info once their reports go quiet.
+pub const OWN_LOG_LEVEL: log::LevelFilter = log::LevelFilter::Debug;
+
+fn show_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+fn main() {
+    // A transcription process (`worker.rs`) does its one job and leaves, before anything of the app.
+    if let Some(code) = worker::run_if_asked() {
+        std::process::exit(code);
+    }
+    tauri::Builder::default()
+        // First of all: a second launch only brings the running copy's window forward — unless it
+        // is the sign-in entry, which never opens the window.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !args.iter().any(|arg| arg == BACKGROUND) {
+                show_main(app);
+            }
+        }))
+        .plugin(
+            // %LOCALAPPDATA%\app.typedup.windows\logs\typedup.log, and the two before it (10 MB each, a
+            // day of calls and more): Settings → Help → Diagnostics saves them all in one file.
+            tauri_plugin_log::Builder::new()
+                .clear_targets() // the default's second file ("Typed Up.log") is not wanted
+                .target(Target::new(TargetKind::Stdout))
+                .target(Target::new(TargetKind::LogDir { file_name: Some(diagnostics::LOG_NAME.into()) }))
+                .max_file_size(10_000_000)
+                .rotation_strategy(RotationStrategy::KeepSome(2))
+                .timezone_strategy(TimezoneStrategy::UseLocal) // the rotated files' names; after it, the line's format
+                .format(|out, message, record| {
+                    let now = TimezoneStrategy::UseLocal.get_now();
+                    let offset = now.offset();
+                    out.finish(format_args!(
+                        "{} {:02}:{:02}:{:02}.{:03} {:+03}:{:02} {:<5} {}: {message}",
+                        now.date(),
+                        now.hour(),
+                        now.minute(),
+                        now.second(),
+                        now.millisecond(),
+                        offset.whole_hours(),
+                        offset.minutes_past_hour().abs(),
+                        record.level(),
+                        record.target()
+                    ))
+                })
+                .level(log::LevelFilter::Info)
+                .level_for("typedup", OWN_LOG_LEVEL)
+                .level_for("typedup_core", OWN_LOG_LEVEL)
+                .level_for(tauri_plugin_log::WEBVIEW_TARGET, OWN_LOG_LEVEL)
+                .build(),
+        )
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![BACKGROUND])))
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![
+            settings::settings,
+            settings::set_open_at_login,
+            settings::set_update_automatically,
+            settings::update_action,
+            settings::open_settings,
+            detect::call_status,
+            detect::stop_recording,
+            detect::start_recording,
+            settings::set_auto_capture,
+            settings::choose_recordings_folder,
+            settings::use_default_folder,
+            recordings::recordings,
+            recordings::open_transcript,
+            recordings::retry_transcript,
+            recordings::retry_model,
+            recordings::open_recordings_folder,
+            diagnostics::save_diagnostics,
+            diagnostics::open_log_folder,
+            microphone::microphones,
+            microphone::set_microphone,
+            microphone::test_microphone,
+            microphone::stop_microphone_test,
+        ])
+        .setup(|app| {
+            // A panic goes to the log too: a window app has no console to print it on.
+            // Then Windows' own handling as before (the default hook).
+            let default_hook = std::panic::take_hook();
+            std::panic::set_hook(Box::new(move |info| {
+                let thread = std::thread::current();
+                log::error!("[app] panic on thread {}: {info}", thread.name().unwrap_or("unnamed"));
+                log::logger().flush();
+                default_hook(info);
+            }));
+            app.manage(detect::Status::default());
+            // The queue first: a finished recording goes to it.
+            app.manage(transcription::start(app.handle()));
+            app.manage(recorder::start(app.handle()));
+            app.manage(updates::Updates::new(settings::load(app.handle()).update_automatically));
+            let open = MenuItem::with_id(app, "open", "Open Typed Up", true, None::<&str>)?;
+            let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit Typed Up", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&open, &settings, &quit])?;
+            TrayIconBuilder::with_id("main")
+                .icon(app.default_window_icon().cloned().expect("the bundle carries an icon"))
+                .tooltip("Typed Up")
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "open" => show_main(app),
+                    "settings" => settings::show(app),
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        show_main(tray.app_handle());
+                    }
+                })
+                .build(app)?;
+
+            // A new installation starts with Windows, as on the Mac; Settings can turn it off.
+            let marker = app.path().app_config_dir()?.join("first-run-done");
+            if !marker.exists() {
+                if let Err(error) = app.autolaunch().enable() {
+                    log::warn!("[app] open at login: {error}");
+                }
+                std::fs::create_dir_all(app.path().app_config_dir()?)?;
+                std::fs::write(&marker, b"")?;
+            }
+
+            // After an update the old copy's word beats the arguments the installer passed on.
+            let background = match updates::restarted_after_update(app.handle()) {
+                Some(window) => !window,
+                None => std::env::args().any(|arg| arg == BACKGROUND),
+            };
+            log::info!(
+                "[app] started {}{} on {}, {}",
+                app.package_info().version,
+                if background { " in the background" } else { "" },
+                diagnostics::windows_version(),
+                std::env::consts::ARCH
+            );
+            if !background {
+                show_main(app.handle());
+            }
+            updates::start(app.handle());
+            detect::start(app.handle());
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Closing the main window leaves the app in the tray, ready for the next call.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    let _ = window.hide();
+                    api.prevent_close();
+                }
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("Typed Up could not start")
+        // Quitting (the tray, signing out, shutting down) finishes the recording's file first.
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                recorder::finish(app);
+            }
+        });
+}

@@ -1,0 +1,138 @@
+//! The list of recordings in the main window (= the Mac's "Recent recordings"): what is in the
+//! Recordings folders (the one in use and every one used before, `recorder::folders`), newest first,
+//! each with its length and where its transcript is. No list of its own beside the files (the Mac's
+//! `recordings.json`): the folders are the list. Told of changes by the
+//! "recordings-changed" event (`transcription.rs`).
+
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+use serde::Serialize;
+use tauri::AppHandle;
+
+use crate::models;
+use crate::recorder;
+use crate::transcription::{self, Model};
+
+#[derive(Serialize)]
+pub struct Listing {
+    /// The line above the list while speech recognition is not there yet.
+    model: Option<String>,
+    model_retry: bool,
+    model_ready: bool,
+    rows: Vec<Row>,
+}
+
+#[derive(Serialize)]
+pub struct Row {
+    path: String,
+    name: String,
+    /// When it started, in milliseconds since 1970 (the window shows it in local time).
+    started: u64,
+    seconds: f64,
+    /// "done", "running", "queued" or "failed".
+    transcript: &'static str,
+}
+
+/// Async: off the window's thread, as it opens every recording.
+#[tauri::command]
+pub async fn recordings(app: AppHandle) -> Listing {
+    let files = recorder::folders(&app).map(|f| typedup_core::folders::recordings(&f)).unwrap_or_default();
+    // The files are read before the queue's state is taken: its lock is not held over the disk.
+    // shortcut: the length is read from each file at every look; keep it if folders grow to hundreds.
+    let mut found: Vec<(PathBuf, f64, u64, bool)> = files
+        .into_iter()
+        .filter_map(|path| {
+            let seconds = typedup_core::mp4::seconds(&mut std::fs::File::open(&path).ok()?)?;
+            // No length: still being written (or broken) — not a recording to show.
+            (seconds > 0.0).then_some(())?;
+            let meta = std::fs::metadata(&path).ok()?;
+            let started = meta.created().or_else(|_| meta.modified()).ok()?.duration_since(UNIX_EPOCH).ok()?;
+            let done = path.with_extension("txt").exists();
+            Some((path, seconds, started.as_millis() as u64, done))
+        })
+        .collect();
+    found.sort_by(|a, b| b.2.cmp(&a.2));
+    transcription::with_state(&app, |state| {
+        let rows = found
+            .into_iter()
+            .filter_map(|(path, seconds, started, done)| {
+                let transcript = if done {
+                    "done"
+                } else if state.running.as_ref() == Some(&path) {
+                    "running"
+                } else if state.failed.contains(&path) {
+                    "failed"
+                } else {
+                    "queued"
+                };
+                Some(Row {
+                    name: path.file_stem()?.to_string_lossy().into_owned(),
+                    path: path.to_string_lossy().into_owned(),
+                    started,
+                    seconds,
+                    transcript,
+                })
+            })
+            .collect();
+        let model = match state.model {
+            Model::Checking => Some("Getting speech recognition ready…".to_string()),
+            Model::Downloading(percent) => {
+                Some(format!("Downloading speech recognition — {percent}% of {} MB", models::BYTES / 1_000_000))
+            }
+            Model::Missing => Some("Speech recognition isn’t downloaded yet — no internet?".to_string()),
+            Model::Ready => None,
+        };
+        Listing { model, model_retry: state.model == Model::Missing, model_ready: state.model == Model::Ready, rows }
+    })
+}
+
+#[tauri::command]
+pub fn open_transcript(app: AppHandle, path: String) -> Result<(), String> {
+    let text = recording(&app, &path)?.with_extension("txt");
+    if !text.is_file() {
+        return Err(format!("no transcript: {}", text.display()));
+    }
+    open(&text)
+}
+
+#[tauri::command]
+pub fn retry_transcript(app: AppHandle, path: String) -> Result<(), String> {
+    transcription::retry(&app, &recording(&app, &path)?);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn retry_model(app: AppHandle) {
+    transcription::retry_model(&app);
+}
+
+#[tauri::command]
+pub fn open_recordings_folder(app: AppHandle) -> Result<(), String> {
+    let folder = recorder::folder(&app)?;
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    open(&folder)
+}
+
+/// A path the window gave back: only a recording in one of the Recordings folders.
+fn recording(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
+    let path = PathBuf::from(path);
+    let ours = typedup_core::folders::holds(&recorder::folders(app)?, &path);
+    // Not through a link: `is_file` would follow one placed in the folder to a file anywhere.
+    let real_file = std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file());
+    if ours && real_file { Ok(path) } else { Err(format!("not a recording: {}", path.display())) }
+}
+
+/// As a double-click in File Explorer: a transcript in its text editor, a folder in a window.
+pub fn open(path: &Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let verb: Vec<u16> = "open\0".encode_utf16().collect();
+    let done = unsafe {
+        ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), wide.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL)
+    };
+    // Above 32 is success (the old WinExec rule ShellExecute keeps).
+    if done as usize > 32 { Ok(()) } else { Err(format!("{} did not open ({})", path.display(), done as usize)) }
+}

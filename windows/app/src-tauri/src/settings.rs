@@ -1,0 +1,215 @@
+//! Settings: the window, what it shows, and what is kept between launches (`settings.json` in the
+//! app's own folder). "Open at login" is not kept here — Windows' sign-in list is the answer.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_autostart::ManagerExt;
+
+use crate::updates::{self, Line, Updates};
+
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+pub struct Saved {
+    pub update_automatically: bool,
+    /// Calls are recorded by themselves (the Mac's `autoCapture`); the switch is in the main window.
+    pub auto_capture: bool,
+    /// Chosen in Settings; none — the default folder (`recorder::folder`).
+    pub recordings_folder: Option<PathBuf>,
+    /// Chosen folders changed away from: what was recorded there stays in the list. The default folder
+    /// is always looked in, so it is not kept here. Missing in a file from 0.1.0/0.1.1: none.
+    pub past_folders: Vec<PathBuf>,
+    /// The microphone's endpoint id, chosen in Settings; none — the system default (`microphone.rs`).
+    pub microphone: Option<String>,
+}
+
+impl Default for Saved {
+    fn default() -> Self {
+        Saved { update_automatically: true, auto_capture: true, recordings_folder: None, past_folders: Vec::new(), microphone: None }
+    }
+}
+
+fn path(app: &AppHandle) -> tauri::Result<std::path::PathBuf> {
+    Ok(app.path().app_config_dir()?.join("settings.json"))
+}
+
+/// What was saved, or the defaults (first launch, or a file that does not read).
+pub fn load(app: &AppHandle) -> Saved {
+    path(app)
+        .ok()
+        .and_then(|p| std::fs::read(p).ok())
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+pub(crate) fn save(app: &AppHandle, saved: &Saved) -> Result<(), String> {
+    let p = path(app).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(p.parent().unwrap()).map_err(|e| e.to_string())?;
+    // Whole or not at all: a half-written file would read as the defaults (the folder forgotten).
+    let part = p.with_extension("json.part");
+    std::fs::write(&part, serde_json::to_vec_pretty(saved).unwrap()).and_then(|_| std::fs::rename(&part, &p)).map_err(|e| e.to_string())
+}
+
+pub fn show(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("settings") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        return;
+    }
+    if let Err(error) = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
+        .title("Typed Up Settings")
+        .inner_size(520.0, 640.0)
+        .resizable(false)
+        .maximizable(false)
+        .build()
+    {
+        log::error!("[settings] the window did not open: {error}");
+    }
+}
+
+#[derive(Serialize)]
+pub struct View {
+    version: String,
+    open_at_login: bool,
+    update_automatically: bool,
+    update: Line,
+    recordings_folder: String,
+    /// A folder of one's own is chosen: "Use Default" is offered.
+    own_folder: bool,
+    /// The speech model's row: read from the queue's state, the model itself is never loaded here.
+    speech_model: crate::models::Line,
+}
+
+#[tauri::command]
+pub fn settings(app: AppHandle) -> View {
+    let updates = app.state::<Updates>();
+    View {
+        version: app.package_info().version.to_string(),
+        open_at_login: app.autolaunch().is_enabled().unwrap_or(false),
+        update_automatically: updates.automatic(),
+        update: updates.line(!crate::detect::in_call(&app)),
+        recordings_folder: crate::recorder::folder(&app).map(|f| f.display().to_string()).unwrap_or_default(),
+        own_folder: load(&app).recordings_folder.is_some(),
+        speech_model: crate::models::line(crate::transcription::with_state(&app, |s| s.model)),
+    }
+}
+
+#[tauri::command]
+pub fn set_open_at_login(app: AppHandle, on: bool) -> Result<(), String> {
+    log::info!("[settings] open at login: {on}");
+    let autolaunch = app.autolaunch();
+    if on { autolaunch.enable() } else { autolaunch.disable() }.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn set_update_automatically(app: AppHandle, on: bool) -> Result<(), String> {
+    log::info!("[settings] update automatically: {on}");
+    save(&app, &Saved { update_automatically: on, ..load(&app) })?;
+    app.state::<Updates>().set_automatic(on);
+    Ok(())
+}
+
+/// The main window's "Auto-capture meetings": from the next call on (a call going on is left as it is).
+#[tauri::command]
+pub fn set_auto_capture(app: AppHandle, on: bool) -> Result<(), String> {
+    log::info!("[settings] auto-capture: {on}");
+    save(&app, &Saved { auto_capture: on, ..load(&app) })?;
+    crate::detect::refresh(&app);
+    Ok(())
+}
+
+/// The updates line's button. Off the window's thread: a check waits on the network.
+#[tauri::command]
+pub fn update_action(app: AppHandle, action: String) {
+    std::thread::spawn(move || match action.as_str() {
+        "check" => updates::check_now(&app),
+        "restart" => updates::install_now(&app, false),
+        _ => {}
+    });
+}
+
+/// Async on purpose: a window made from a synchronous command stays blank on Windows (WebView2 waits
+/// for the very thread the command holds).
+#[tauri::command]
+pub async fn open_settings(app: AppHandle) {
+    show(&app);
+}
+
+/// "Change…" by the recordings folder: Windows' own folder picker. New recordings go there; those
+/// made before stay where they are and in the list (`Saved::past_folders`).
+#[tauri::command]
+pub async fn choose_recordings_folder(app: AppHandle) -> Result<(), String> {
+    let start = crate::recorder::folder(&app)?;
+    // The picker runs on a thread of its own, owned by the Settings window (so it stays in front of it).
+    let owner = app.get_webview_window("settings").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize);
+    let picked = std::thread::spawn(move || pick_folder(owner, &start)).join().map_err(|_| "the folder picker failed")?;
+    let Some(folder) = picked else { return Ok(()) }; // cancelled
+    // A folder the app cannot write to would lose the next call: tried now, said now.
+    let probe = folder.join(".typedup-check");
+    std::fs::write(&probe, b"").and_then(|_| std::fs::remove_file(&probe)).map_err(|e| {
+        log::warn!("[settings] the chosen folder is refused: {e}"); // no path: the diagnostics hold none
+        format!("{}: {e}", folder.display())
+    })?;
+    set_folder(&app, Some(folder))
+}
+
+/// "Use Default": back to the app's own folder.
+#[tauri::command]
+pub fn use_default_folder(app: AppHandle) -> Result<(), String> {
+    set_folder(&app, None)
+}
+
+fn set_folder(app: &AppHandle, folder: Option<PathBuf>) -> Result<(), String> {
+    log::info!("[settings] recordings folder: {}", if folder.is_some() { "one of the person's own" } else { "the default" });
+    let saved = load(app);
+    let past = typedup_core::folders::distinct(saved.past_folders.into_iter().chain(saved.recordings_folder));
+    save(app, &Saved { recordings_folder: folder, past_folders: past, ..saved })?;
+    let _ = app.emit("settings-changed", ());
+    let _ = app.emit("recordings-changed", ());
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    /// A settings file written by 0.1.0/0.1.1 (no `past_folders`) still reads, the folder kept.
+    #[test]
+    fn a_settings_file_from_before_still_loads() {
+        let json = r#"{"update_automatically":false,"auto_capture":true,"recordings_folder":"D:\\Calls"}"#;
+        let saved: super::Saved = serde_json::from_str(json).unwrap();
+        assert!(!saved.update_automatically);
+        assert_eq!(saved.recordings_folder, Some(r"D:\Calls".into()));
+        assert!(saved.past_folders.is_empty());
+    }
+}
+
+/// None when cancelled.
+fn pick_folder(owner: Option<isize>, start: &Path) -> Option<PathBuf> {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoTaskMemFree, IBindCtx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
+        COINIT_DISABLE_OLE1DDE,
+    };
+    use windows::Win32::UI::Shell::{
+        FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS,
+        SIGDN_FILESYSPATH,
+    };
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).ok().ok()?;
+        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        dialog.SetOptions(dialog.GetOptions().ok()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?;
+        let _ = dialog.SetTitle(w!("Recordings folder"));
+        let wide: Vec<u16> = start.as_os_str().encode_wide().chain([0]).collect();
+        if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(PCWSTR(wide.as_ptr()), None::<&IBindCtx>) {
+            let _ = dialog.SetFolder(&item);
+        }
+        dialog.Show(owner.map(|h| HWND(h as *mut _))).ok()?; // an error is "Cancel"
+        let text = dialog.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let path = PathBuf::from(std::ffi::OsString::from_wide(text.as_wide()));
+        CoTaskMemFree(Some(text.0 as *const _));
+        Some(path)
+    }
+}

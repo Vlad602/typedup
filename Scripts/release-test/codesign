@@ -1,0 +1,13 @@
+#!/bin/bash
+# Stand-in: asked to sign with the made-up Developer ID, signs with the certificate made here
+# ("Recorder Dev") and asks no timestamp server. Everything else is the real codesign.
+args=()
+for a in "$@"; do
+    case "$a" in
+        "$STUB_IDENTITY") args+=("Recorder Dev") ;;
+        --timestamp) args+=("--timestamp=none") ;;
+        *) args+=("$a") ;;
+    esac
+done
+echo "codesign $*" >> "${STUB_RECORD:-/dev/null}"
+exec /usr/bin/codesign "${args[@]}"
