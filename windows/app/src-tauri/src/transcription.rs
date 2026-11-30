@@ -25,6 +25,9 @@ pub struct State {
     pub running: Option<PathBuf>,
     /// Failed in this run: tried again by "Retry", or at the next start.
     pub failed: HashSet<PathBuf>,
+    /// Sent to the queue and not taken yet. A recording in none of these is left for "Transcribe"
+    /// ("Transcribe automatically" off).
+    pub queued: HashSet<PathBuf>,
 }
 
 #[derive(Default, Clone, Copy, PartialEq)]
@@ -40,16 +43,20 @@ pub enum Model {
 
 pub fn start(app: &AppHandle) -> Queue {
     let (add, waiting) = mpsc::channel();
+    let state = Arc::new(Mutex::new(State::default()));
     for audio in left_over(app) {
+        state.lock().unwrap().queued.insert(audio.clone());
         let _ = add.send(audio);
     }
     let (retry_model, retried) = mpsc::channel();
-    let state = Arc::new(Mutex::new(State::default()));
     let (app, shared) = (app.clone(), state.clone());
     std::thread::spawn(move || {
         let model = models::ready(&app, &shared, &retried);
         for audio in waiting {
-            change(&app, &shared, |s| s.running = Some(audio.clone()));
+            change(&app, &shared, |s| {
+                s.queued.remove(&audio);
+                s.running = Some(audio.clone());
+            });
             let done = transcribe(&model, &audio);
             change(&app, &shared, |s| {
                 s.running = None;
@@ -69,21 +76,47 @@ pub fn change(app: &AppHandle, state: &Mutex<State>, f: impl FnOnce(&mut State))
     let _ = app.emit("settings-changed", ()); // the model's row in Settings
 }
 
-/// A recording just finished.
+/// A recording just finished: queued, or left for "Transcribe" while "Transcribe automatically" is off.
 pub fn add(app: &AppHandle, audio: PathBuf) {
-    log::debug!("[transcribe] queued {}", typedup_core::diagnostics::shown_name(&audio.file_name().unwrap_or_default().to_string_lossy()));
-    let _ = app.state::<Queue>().add.lock().unwrap().send(audio);
-    let _ = app.emit("recordings-changed", ());
+    let saved = crate::settings::load(app);
+    if !saved.auto_transcribe {
+        log::info!("[transcribe] a recording left for Transcribe (transcribe automatically is off)");
+        let mut asked = saved.transcribe_when_asked;
+        asked.retain(|p| p.exists()); // gone ones dropped, so the list does not grow for ever
+        asked.push(audio);
+        let _ = crate::settings::save(app, &crate::settings::Saved { transcribe_when_asked: asked, ..saved });
+        let _ = app.emit("recordings-changed", ());
+        return;
+    }
+    if enqueue(app, &audio) {
+        log::debug!("[transcribe] queued {}", typedup_core::diagnostics::shown_name(&audio.file_name().unwrap_or_default().to_string_lossy()));
+    }
 }
 
-/// "Retry" on a failed one; anything else is already queued, done or going.
+/// "Retry" on a failed one, or "Transcribe" on one left for it.
 pub fn retry(app: &AppHandle, audio: &Path) {
-    let queue = app.state::<Queue>();
-    if queue.state.lock().unwrap().failed.remove(audio) {
-        log::info!("[transcribe] Retry pressed");
-        let _ = queue.add.lock().unwrap().send(audio.to_path_buf());
-        let _ = app.emit("recordings-changed", ());
+    let failed = app.state::<Queue>().state.lock().unwrap().failed.remove(audio);
+    if enqueue(app, audio) {
+        log::info!("[transcribe] {} pressed", if failed { "Retry" } else { "Transcribe" });
     }
+}
+
+/// Into the queue, unless it is there already, going or done (a double click, or "Transcribe" in the
+/// moment before a finished recording is added): false then.
+fn enqueue(app: &AppHandle, audio: &Path) -> bool {
+    if audio.with_extension("txt").exists() {
+        return false;
+    }
+    let queue = app.state::<Queue>();
+    {
+        let mut state = queue.state.lock().unwrap();
+        if state.running.as_deref() == Some(audio) || !state.queued.insert(audio.to_path_buf()) {
+            return false;
+        }
+    }
+    let _ = queue.add.lock().unwrap().send(audio.to_path_buf());
+    let _ = app.emit("recordings-changed", ());
+    true
 }
 
 /// "Retry" on the model's line: try the download now.
@@ -125,12 +158,17 @@ fn save(audio: &Path, text: &str) -> Result<(), String> {
     std::fs::write(&part, text).and_then(|_| std::fs::rename(&part, &txt)).map_err(|e| format!("{}: {e}", txt.display()))
 }
 
-/// Recordings without a transcript, in every Recordings folder, oldest first.
+/// Recordings without a transcript, in every Recordings folder, oldest first. None while "Transcribe
+/// automatically" is off, and never one finished while it was (`Saved::transcribe_when_asked`).
 fn left_over(app: &AppHandle) -> Vec<PathBuf> {
+    let saved = crate::settings::load(app);
+    if !saved.auto_transcribe {
+        return Vec::new();
+    }
     let files = recorder::folders(app).map(|f| typedup_core::folders::recordings(&f)).unwrap_or_default();
     let mut found: Vec<_> = files
         .into_iter()
-        .filter(|p| !p.with_extension("txt").exists())
+        .filter(|p| !p.with_extension("txt").exists() && !saved.transcribe_when_asked.contains(p))
         .map(|p| (std::fs::metadata(&p).and_then(|m| m.modified()).ok(), p))
         .collect();
     found.sort();

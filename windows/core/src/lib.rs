@@ -2,6 +2,7 @@
 //! checked by the same cases, so both apps behave alike. Tested on any machine (`cargo test -p
 //! typedup-core`).
 
+pub mod cleanup;
 pub mod debounce;
 pub mod diagnostics;
 pub mod folders;

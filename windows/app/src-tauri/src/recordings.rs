@@ -30,7 +30,7 @@ pub struct Row {
     /// When it started, in milliseconds since 1970 (the window shows it in local time).
     started: u64,
     seconds: f64,
-    /// "done", "running", "queued" or "failed".
+    /// "done", "running", "queued", "failed" or "none" (left for "Transcribe").
     transcript: &'static str,
 }
 
@@ -63,8 +63,10 @@ pub async fn recordings(app: AppHandle) -> Listing {
                     "running"
                 } else if state.failed.contains(&path) {
                     "failed"
-                } else {
+                } else if state.queued.contains(&path) {
                     "queued"
+                } else {
+                    "none"
                 };
                 Some(Row {
                     name: path.file_stem()?.to_string_lossy().into_owned(),

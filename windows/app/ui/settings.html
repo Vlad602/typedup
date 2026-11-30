@@ -51,13 +51,35 @@
 
     <section aria-labelledby="transcripts-heading">
         <h2 id="transcripts-heading" class="section-title">Transcripts</h2>
-        <div class="card setting-card" aria-live="polite">
-            <div class="setting-text">
-                <span class="name">Speech recognition</span>
-                <span class="note" id="model-detail"></span>
-                <progress id="model-progress" max="100" hidden></progress>
+        <div class="card-stack">
+            <div class="card setting-card" aria-live="polite">
+                <div class="setting-text">
+                    <span class="name">Speech recognition</span>
+                    <span class="note" id="model-detail"></span>
+                    <progress id="model-progress" max="100" hidden></progress>
+                </div>
+                <button type="button" id="model-retry" hidden>Retry</button>
             </div>
-            <button type="button" id="model-retry" hidden>Retry</button>
+            <label class="card setting-card" for="auto-transcribe">
+                <div class="setting-text">
+                    <span class="name">Transcribe automatically</span>
+                    <span class="note">Each recording is transcribed when it ends. Off: click Transcribe in its row. Transcribing keeps the processor busy for a while.</span>
+                </div>
+                <input type="checkbox" role="switch" id="auto-transcribe" aria-label="Transcribe automatically">
+            </label>
+            <div class="card setting-card choice-card">
+                <div class="setting-text">
+                    <label class="name" for="delete-old">Delete old recordings</label>
+                    <select id="delete-after" aria-label="Older than" hidden>
+                        <option value="7">Older than 7 days</option>
+                        <option value="14">Older than 14 days</option>
+                        <option value="30">Older than 30 days</option>
+                        <option value="90">Older than 90 days</option>
+                    </select>
+                    <span class="note" id="delete-note" aria-live="polite"></span>
+                </div>
+                <input type="checkbox" role="switch" id="delete-old" aria-label="Delete old recordings">
+            </div>
         </div>
     </section>
 

@@ -279,7 +279,8 @@ Teams Web и любой другой WebRTC-звонок во вкладке Chr
   собеседникам имена. Пока его не трогали, ответ зависит от Мака: от 12 ГБ памяти — включено, меньше —
   выключено, и в подписи сказано почему («Off unless you switch it on: this Mac has 8 GB of memory»).
   Выключено — модель имён не скачивается и не загружается, владелец подписывается как раньше (§16,
-  «Память»).
+  «Память»). Последними — **«Transcribe automatically»** и **«Delete old recordings»** (оба приложения,
+  §28).
 - Секция **«Help»** — **«Diagnostics»** с кнопкой **«Save…»**: файл для поддержки (§21).
 - Секция **«License»** (только у копии, которая продаётся) — пробный период или лицензия, кнопки
   **Buy…** и **Enter Key…** — §26.
@@ -1400,3 +1401,57 @@ Apache-2.0 — текст и авторы должны идти вместе с 
 **Где:** `Site/site.json`, `Site/pages/` (`index`, `privacy`, `terms`, `refunds`, `buy`, `404`),
 `Site/partials/`, `Site/assets/style.css`, `Site/assets/shots/` (картинки), `Scripts/build-site.py`;
 значок — из `Resources/AppIcon.iconset`; картинки делает `SelfTest.runSiteShots`.
+
+---
+
+## 28. Расшифровка по желанию и очистка старых записей
+
+**Что:** два выключателя в Settings → Transcripts, на Маке и на Windows одними словами (решение
+2026-11-30: тестировщик сказал, что авторасшифровка грузит процессор, а старые звонки ему нужны неделю).
+
+**«Transcribe automatically»** (по умолчанию включено — прежнее поведение). Подпись: «Each recording is
+transcribed when it ends. Off: click Transcribe in its row. Transcribing keeps the processor busy for a
+while.»
+- Выключено: законченная запись в очередь не ставится, в её строке вместо значка очереди — кнопка
+  **Transcribe** (Мак: значок `plus.bubble` в строке и пункт «Transcribe» в меню «⋯»; Windows: значок
+  рядом с местом значка расшифровки). Клик ставит её в очередь, как Retry.
+- Проверка «что осталось без расшифровки» при запуске (Мак — backfill в `AppState.init`, Windows —
+  `transcription::left_over`) при выключенном ничего не ставит.
+- Запись, сделанная при выключенном, ждёт Transcribe и после того, как выключатель снова включили: её
+  не подхватит и проверка при запуске. Мак помнит это в записи (`Recording.transcribeWhenAsked` в
+  `recordings.json`), Windows — списком путей в `settings.json` (`transcribe_when_asked`; пути
+  исчезнувших файлов выбрасываются при следующем добавлении).
+- Модели живут только в процессе расшифровки, как и раньше (инвариант 22): выключатель лишь решает,
+  ставить ли запись в очередь.
+
+**«Delete old recordings»** (по умолчанию выключено). Включено — выбор возраста: 7, 14, 30 или 90 дней
+(Мак: Picker «Older than»; Windows: список «Older than N days»). Подпись: «Moves recordings and transcripts
+older than 7 days to the Trash.» (Windows: «…to the Recycle Bin.»); если такие записи есть уже сейчас,
+к ней добавляется «3 recordings are that old now: they go within the hour.»
+- **Когда:** при запуске и потом раз в час (Мак — `Timer` в `AppState`, Windows — поток `cleanup::start`).
+  Включение выключателя ничего не удаляет сразу: ближайший проход — в пределах часа.
+- **Что выбирается** (чистая функция: Мак `OldRecordings.due`, Windows `typedup_core::cleanup::due`;
+  проверки — `swift run cleanup-test`, `cargo test -p typedup-core cleanup`): записи, начатые раньше,
+  чем «сейчас минус N суток» (Мак — `Recording.startedAt`; Windows — время создания файла, как у
+  списка). Возраст не из списка 7/14/30/90 не выбирает ничего. Старейшие первыми.
+- **Что не трогается никогда:** идущая запись и звук, удержанный после того, как звонок затих
+  (`CallDebouncer`): на Маке их ещё нет в списке записей, на Windows пока идёт запись проход
+  пропускается целиком (`recorder::recording`); запись, которая расшифровывается или ждёт в очереди;
+  на Маке ещё и та, что открыта в плеере. Только свои записи: на Маке — записи из `recordings.json`
+  (их аудио, расшифровка и видео — из папки записи, инвариант 9), на Windows — `.m4a` прямо в папках
+  записей (`recorder::folders` / `typedup_core::folders`, не по ссылке) и их `.txt`. Больше ничего в
+  папке пользователя.
+- **Куда:** только в Корзину / Recycle Bin, никогда не насовсем. Мак: `FileManager.trashItem`; не ушло
+  аудио — запись остаётся в списке, её расшифровка и видео не трогаются. Windows: `SHFileOperationW`
+  (`FO_DELETE` + `FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING`),
+  и только с локального диска (`GetDriveTypeW` = `DRIVE_FIXED`): у сетевого и съёмного Recycle Bin нет,
+  там «с отменой» значило бы удалить насовсем; а если у диска Recycle Bin выключен, Windows спросит, а не
+  удалит молча.
+- **Лог** каждого прохода — только числа: `old recordings (older than 7 days): 2 moved to the Trash`
+  (Windows: `[cleanup] older than 7 days: 2 recording(s) moved to the Recycle Bin`), без имён.
+
+**Где:** Мак — `AppState` (`autoTranscribe`, `deleteOldAfterDays`, `oldRecordingsDue`,
+`cleanUpOldRecordings`), `RecordingsStore.deleteFile`, `SettingsView.TranscriptOptionsRows`,
+`RecordingsListView` (`TranscriptBadge`, меню «⋯»), `RecorderLogic/OldRecordings.swift`; Windows —
+`settings.rs`, `transcription.rs` (`queued`, `enqueue`), `recordings.rs` (состояние `none`),
+`cleanup.rs`, `core/src/cleanup.rs`, `ui/settings.html|js`, `ui/main.js`.

@@ -164,6 +164,7 @@ Sources/RecorderLogic/
   CallDebouncer.swift              чистый автомат детекта: started / quiet / resumed / ended по опросам с
                                    часами; stopGrace 30 c; другой источник при тишине → ended + started
   StoppedCall.swift                запись звонка остановлена вручную — помнится через перезапуск
+  OldRecordings.swift              «Delete old recordings»: какие записи старше 7/14/30/90 дней (чистая функция, cleanup-test)
                                    приложения: программа звонка + когда его видели в последний раз, в
                                    настройках (`stoppedCallSource`, `stoppedCallSeen`); тот же ли это
                                    звонок — по времени (reach 15 мин, atLaunch 20 с)
@@ -200,6 +201,7 @@ Sources/update-test/main.swift     проверки обновлений без 
                                    BundleSwap; с --release АРХИВ ВЕРСИЯ СБОРКА --like ПРИЛОЖЕНИЕ — ещё и
                                    UpdateBundle на настоящем пробном выпуске (чужая подпись, порча)
 Sources/call-debounce-test/main.swift  проверки CallDebouncer на тестовых часах и StoppedCall (swift run -c release call-debounce-test)
+Sources/cleanup-test/main.swift  проверки OldRecordings: граница возраста, исключения (swift run cleanup-test)
 Sources/RecorderTranscription/     таргет расшифровки (общий для приложения и transcript-test)
   Transcriber.swift                public actor: WhisperKit (ASR) + FluidAudio DiarizerManager. 3 дорожки →
                                    по сторонам (transcribeBySide), иначе декод→ASR→диаризация→склейка по
@@ -347,6 +349,7 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                    (CI проверяет dumpbin: ни msvcp, ни vcruntime)
   core/                            логика без Windows, перенесённая с Мака с теми же проверочными случаями:
     src/debounce.rs                  «затих ≠ кончился» (= CallDebouncer, все случаи call-debounce-test)
+    src/cleanup.rs                   «Delete old recordings»: какие записи старше возраста (= OldRecordings)
     src/sources.rs                   реестр источников (id и порядок Мака, имена exe), семья — по цепочке
                                      родителей, звонок = вход И выход у семьи
     src/transcript.rs                «кто что сказал» и текст .txt (= TranscriptCombiner, формат слово в слово)
@@ -399,7 +402,12 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
     src/transcription.rs             очередь расшифровки (= TranscriptionQueue): по одной, после записи и при
                                      запуске — записи без .txt во всех папках записей; .txt рядом с .m4a, целиком или никак; что
                                      идёт, что упало, что с моделью — State, о каждой перемене — событие
-                                     recordings-changed; «Retry» ставит упавшую снова
+                                     recordings-changed; «Retry» ставит упавшую снова, «Transcribe» —
+                                     оставленную («Transcribe automatically» выключен: add и left_over не
+                                     ставят; State.queued — что отправлено и не взято)
+    src/cleanup.rs                   «Delete old recordings»: при запуске и раз в час — .m4a из папок записей
+                                     старше возраста и их .txt в Recycle Bin (SHFileOperationW, только диск
+                                     DRIVE_FIXED); не во время записи, не queued/running (features §28)
     src/recordings.rs                список записей главного окна (= «Recent recordings»): папки записей и
                                      есть список (без recordings.json; recorder::folders — что в ходу, по
                                      умолчанию, выбранная и прежние), новые сверху, длина, статус .txt,
@@ -1401,6 +1409,10 @@ tail -50 ~/Library/Logs/"Typed Up"/typedup.log
   сказано, что их нет.
 - Не менять то, что приложение отправляет в сеть, не поправив текст о конфиденциальности: там обещано,
   что обращений три и что новое будет сначала написано на этой странице.
+- Не удалять записи насовсем и не расширять «Delete old recordings» за свои записи (features §28): только
+  Корзина / Recycle Bin (на Windows — только с диска `DRIVE_FIXED`), только записи из `recordings.json` /
+  `.m4a` в папках записей и их `.txt`; не трогать идущую, удержанную, расшифровываемую и ждущую в очереди.
+  Не запускать очистку в пробном запуске (`SelfTest.isRunning`): он работает с настоящим списком.
 - Не загружать модели при запуске «на всякий случай», не держать их, когда расшифровывать нечего, и не
   грузить модель имён рядом с моделями речи (#26). Меняешь, когда модели живут, — перемерь и сверь
   расшифровки на коротких звонках.

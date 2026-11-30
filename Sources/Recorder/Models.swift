@@ -39,9 +39,13 @@ struct Recording: Identifiable, Codable, Hashable {
     /// Optional with a default so legacy manifests without this key still decode.
     var folderPath: String?
 
+    /// Made while "Transcribe automatically" was off: transcribed only when asked ("Transcribe" in
+    /// its row), not by the launch's backfill once the switch is back on. Nil in older manifests.
+    var transcribeWhenAsked: Bool?
+
     init(id: UUID = UUID(), name: String, fileName: String, startedAt: Date,
          duration: TimeInterval, transcribedAt: Date? = nil, videoFileName: String? = nil,
-         folderPath: String? = nil) {
+         folderPath: String? = nil, transcribeWhenAsked: Bool? = nil) {
         self.id = id
         self.name = name
         self.fileName = fileName
@@ -50,5 +54,6 @@ struct Recording: Identifiable, Codable, Hashable {
         self.transcribedAt = transcribedAt
         self.videoFileName = videoFileName
         self.folderPath = folderPath
+        self.transcribeWhenAsked = transcribeWhenAsked
     }
 }

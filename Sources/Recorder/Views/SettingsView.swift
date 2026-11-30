@@ -119,6 +119,9 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+
+                TranscriptOptionsRows(autoTranscribe: $app.autoTranscribe, deleteAfterDays: $app.deleteOldAfterDays,
+                                      dueNow: app.deleteOldAfterDays == 0 ? 0 : app.oldRecordingsDue().count)
             }
 
             Section("Recording") {
@@ -365,5 +368,51 @@ private struct UpdateStatusRow: View {
                         detail: "The version you had is back. The next one is tried when it comes out.",
                         button: .check("Check Now"))
         }
+    }
+}
+
+/// "Transcribe automatically" and "Delete old recordings" (Settings → Transcripts). Takes its values
+/// as bindings, so a dev run draws it switched on without touching the real settings
+/// (`SelfTest.runSnapshots`). The Windows app's Settings says the same words (`settings.html`).
+struct TranscriptOptionsRows: View {
+    @Binding var autoTranscribe: Bool
+    /// 0 = off (`AppState.deleteOldAfterDays`).
+    @Binding var deleteAfterDays: Int
+    /// How many recordings are older than that now (`AppState.oldRecordingsDue`).
+    let dueNow: Int
+
+    var body: some View {
+        Toggle(isOn: $autoTranscribe) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Transcribe automatically")
+                Text("Each recording is transcribed when it ends. Off: click Transcribe in its row. Transcribing keeps the processor busy for a\u{00A0}while.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+
+        Toggle(isOn: Binding(get: { deleteAfterDays != 0 },
+                             set: { deleteAfterDays = $0 ? OldRecordings.ages[0] : 0 })) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Delete old recordings")
+                Text(caption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+
+        if deleteAfterDays != 0 {
+            Picker("Older than", selection: $deleteAfterDays) {
+                ForEach(OldRecordings.ages, id: \.self) { Text("\($0) days").tag($0) }
+            }
+        }
+    }
+
+    private var caption: String {
+        let days = deleteAfterDays == 0 ? OldRecordings.ages[0] : deleteAfterDays
+        let what = "Moves recordings and transcripts older than \(days) days to the\u{00A0}Trash."
+        guard deleteAfterDays != 0, dueNow > 0 else { return what }
+        let count = dueNow == 1 ? "1 recording is" : "\(dueNow) recordings are"
+        return what + " \(count) that old now: they go within the\u{00A0}hour."
     }
 }

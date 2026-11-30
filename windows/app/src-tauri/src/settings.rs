@@ -22,11 +22,28 @@ pub struct Saved {
     pub past_folders: Vec<PathBuf>,
     /// The microphone's endpoint id, chosen in Settings; none — the system default (`microphone.rs`).
     pub microphone: Option<String>,
+    /// A finished recording is transcribed by itself, and the start's "left over" ones too (the Mac's
+    /// `autoTranscribe`). Off: each waits for "Transcribe" in its row.
+    pub auto_transcribe: bool,
+    /// Finished while `auto_transcribe` was off: not queued by the start's scan once it is back on, only
+    /// by "Transcribe" (the Mac's `Recording.transcribeWhenAsked`). Gone files are dropped as it grows.
+    pub transcribe_when_asked: Vec<PathBuf>,
+    /// "Delete old recordings": older than this many days go to the Recycle Bin (`cleanup.rs`); none = off.
+    pub delete_after_days: Option<u32>,
 }
 
 impl Default for Saved {
     fn default() -> Self {
-        Saved { update_automatically: true, auto_capture: true, recordings_folder: None, past_folders: Vec::new(), microphone: None }
+        Saved {
+            update_automatically: true,
+            auto_capture: true,
+            recordings_folder: None,
+            past_folders: Vec::new(),
+            microphone: None,
+            auto_transcribe: true,
+            transcribe_when_asked: Vec::new(),
+            delete_after_days: None,
+        }
     }
 }
 
@@ -80,20 +97,48 @@ pub struct View {
     own_folder: bool,
     /// The speech model's row: read from the queue's state, the model itself is never loaded here.
     speech_model: crate::models::Line,
+    auto_transcribe: bool,
+    /// "Delete old recordings": the age in days, or none (off).
+    delete_after_days: Option<u32>,
+    /// How many recordings are that old now (0 while off).
+    delete_due_now: usize,
 }
 
 #[tauri::command]
 pub fn settings(app: AppHandle) -> View {
     let updates = app.state::<Updates>();
+    let saved = load(&app);
     View {
         version: app.package_info().version.to_string(),
         open_at_login: app.autolaunch().is_enabled().unwrap_or(false),
         update_automatically: updates.automatic(),
         update: updates.line(!crate::detect::in_call(&app)),
         recordings_folder: crate::recorder::folder(&app).map(|f| f.display().to_string()).unwrap_or_default(),
-        own_folder: load(&app).recordings_folder.is_some(),
+        own_folder: saved.recordings_folder.is_some(),
         speech_model: crate::models::line(crate::transcription::with_state(&app, |s| s.model)),
+        auto_transcribe: saved.auto_transcribe,
+        delete_after_days: saved.delete_after_days,
+        delete_due_now: crate::cleanup::due(&app).len(),
     }
+}
+
+/// "Transcribe automatically": from the next recording on (one going on now is left as it is).
+#[tauri::command]
+pub fn set_auto_transcribe(app: AppHandle, on: bool) -> Result<(), String> {
+    log::info!("[settings] transcribe automatically: {on}");
+    save(&app, &Saved { auto_transcribe: on, ..load(&app) })
+}
+
+/// "Delete old recordings": none = off, otherwise one of the ages offered (`typedup_core::cleanup::AGES`).
+#[tauri::command]
+pub fn set_delete_after_days(app: AppHandle, days: Option<u32>) -> Result<(), String> {
+    if days.is_some_and(|d| !typedup_core::cleanup::AGES.contains(&d)) {
+        return Err(format!("not an age offered: {days:?}"));
+    }
+    log::info!("[settings] delete old recordings: {}", days.map_or("off".into(), |d| format!("after {d} days")));
+    save(&app, &Saved { delete_after_days: days, ..load(&app) })?;
+    let _ = app.emit("settings-changed", ());
+    Ok(())
 }
 
 #[tauri::command]
@@ -181,6 +226,10 @@ mod tests {
         assert!(!saved.update_automatically);
         assert_eq!(saved.recordings_folder, Some(r"D:\Calls".into()));
         assert!(saved.past_folders.is_empty());
+        // Settings added since keep their defaults: transcribed by itself, nothing deleted.
+        assert!(saved.auto_transcribe);
+        assert!(saved.transcribe_when_asked.is_empty());
+        assert_eq!(saved.delete_after_days, None);
     }
 }
 

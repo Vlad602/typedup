@@ -240,9 +240,14 @@ final class RecordingsStore {
     }
 
     /// Move to Trash (recoverable) rather than deleting permanently. The transcript
-    /// and video (if any) are trashed alongside the audio.
-    func deleteFile(for recording: Recording) {
-        try? FileManager.default.trashItem(at: fileURL(for: recording), resultingItemURL: nil)
+    /// and video (if any) are trashed alongside the audio. False: the audio did not go (no Trash
+    /// on that volume, say); it stays where it was, never removed for good.
+    @discardableResult
+    func deleteFile(for recording: Recording) -> Bool {
+        let audio = fileURL(for: recording)
+        let moved = (try? FileManager.default.trashItem(at: audio, resultingItemURL: nil)) != nil
+            || !FileManager.default.fileExists(atPath: audio.path)
+        guard moved else { return false }
         let transcript = transcriptURL(for: recording)
         if FileManager.default.fileExists(atPath: transcript.path) {
             try? FileManager.default.trashItem(at: transcript, resultingItemURL: nil)
@@ -250,6 +255,7 @@ final class RecordingsStore {
         if let video = videoURL(for: recording), FileManager.default.fileExists(atPath: video.path) {
             try? FileManager.default.trashItem(at: video, resultingItemURL: nil)
         }
+        return true
     }
 
     // MARK: - Naming

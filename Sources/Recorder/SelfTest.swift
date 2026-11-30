@@ -105,6 +105,12 @@ enum SelfTest {
     @MainActor static func runSnapshots(to folder: URL) {
         let views: [(name: String, view: AnyView)] = [
             ("settings", AnyView(SettingsView())),
+            // Settings → Transcripts below the fold, both switches as a tester would set them.
+            ("settings-transcripts", AnyView(Form {
+                Section("Transcripts") {
+                    TranscriptOptionsRows(autoTranscribe: .constant(false), deleteAfterDays: .constant(7), dueNow: 3)
+                }
+            }.formStyle(.grouped).frame(width: 520))),
             ("acknowledgements", AnyView(LicensesView())),
             ("welcome", AnyView(SetupView())),
             // The status card of the main window, at the width it has there, and the key-entry sheet.

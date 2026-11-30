@@ -137,6 +137,11 @@ let package = Package(
             name: "call-debounce-test",
             dependencies: ["RecorderLogic"]
         ),
+        // Checks for OldRecordings ("Delete old recordings"); runs with Command Line Tools.
+        .executableTarget(
+            name: "cleanup-test",
+            dependencies: ["RecorderLogic"]
+        ),
         // Model-free regression checks; runs with Command Line Tools, no XCTest.
         .executableTarget(
             name: "diarization-state-test",

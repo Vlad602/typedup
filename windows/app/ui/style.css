@@ -662,11 +662,11 @@ input[type="checkbox"][role="switch"]:focus-visible {
 
 /* ── Microphone picker and its level (Settings) ─────────────────────── */
 
-.microphone-card {
+.microphone-card, .choice-card {
     align-items: flex-start;
 }
 
-.microphone-card .setting-text {
+.microphone-card .setting-text, .choice-card .setting-text {
     gap: 6px;
 }
 
