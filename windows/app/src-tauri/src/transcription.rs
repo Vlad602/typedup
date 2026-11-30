@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 
+use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{models, recorder, worker};
@@ -23,6 +24,8 @@ pub struct Queue {
 pub struct State {
     pub model: Model,
     pub running: Option<PathBuf>,
+    /// How far the running one is, in percent of the whole job (None: not told yet).
+    pub progress: Option<u8>,
     /// Failed in this run: tried again by "Retry", or at the next start.
     pub failed: HashSet<PathBuf>,
 }
@@ -49,10 +52,12 @@ pub fn start(app: &AppHandle) -> Queue {
     std::thread::spawn(move || {
         let model = models::ready(&app, &shared, &retried);
         for audio in waiting {
-            change(&app, &shared, |s| s.running = Some(audio.clone()));
-            let done = transcribe(&model, &audio);
+            change(&app, &shared, |s| (s.running, s.progress) = (Some(audio.clone()), None));
+            let (told, held, path) = (app.clone(), shared.clone(), audio.clone());
+            let progress = move |percent| progress(&told, &held, &path, percent);
+            let done = transcribe(&model, &audio, progress, || crate::detect::in_call(&app));
             change(&app, &shared, |s| {
-                s.running = None;
+                (s.running, s.progress) = (None, None);
                 if !done {
                     s.failed.insert(audio.clone());
                 }
@@ -67,6 +72,19 @@ pub fn change(app: &AppHandle, state: &Mutex<State>, f: impl FnOnce(&mut State))
     f(&mut state.lock().unwrap());
     let _ = app.emit("recordings-changed", ());
     let _ = app.emit("settings-changed", ()); // the model's row in Settings
+}
+
+#[derive(Clone, Serialize)]
+struct Progress {
+    path: String,
+    percent: u8,
+}
+
+/// How far the running one is: the main window's row hears it by an event of its own, not a new look
+/// at every recording.
+fn progress(app: &AppHandle, state: &Mutex<State>, audio: &Path, percent: u8) {
+    state.lock().unwrap().progress = Some(percent);
+    let _ = app.emit("transcription-progress", Progress { path: audio.to_string_lossy().into_owned(), percent });
 }
 
 /// A recording just finished.
@@ -97,10 +115,19 @@ pub fn with_state<T>(app: &AppHandle, f: impl FnOnce(&State) -> T) -> T {
 
 /// A transcription or the model's download is going: an update waits for it (it would stop it).
 pub fn busy(app: &AppHandle) -> bool {
-    with_state(app, |s| s.running.is_some() || matches!(s.model, Model::Checking | Model::Downloading(_)))
+    update_waits(app).is_some()
 }
 
-fn transcribe(model: &Path, audio: &Path) -> bool {
+/// What an update waits for here, as the Settings line says it.
+pub fn update_waits(app: &AppHandle) -> Option<&'static str> {
+    with_state(app, |s| match s.model {
+        _ if s.running.is_some() => Some("It can be installed after the transcription."),
+        Model::Checking | Model::Downloading(_) => Some("It can be installed once speech recognition is ready."),
+        _ => None,
+    })
+}
+
+fn transcribe(model: &Path, audio: &Path, progress: impl Fn(u8) + Send + 'static, call_on: impl Fn() -> bool) -> bool {
     let name = audio.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let name = typedup_core::diagnostics::shown_name(&name);
     let started = std::time::Instant::now();
@@ -109,7 +136,7 @@ fn transcribe(model: &Path, audio: &Path) -> bool {
         return true;
     }
     log::info!("[transcribe] {name}");
-    match worker::transcribe(model, audio).and_then(|text| save(audio, &text)) {
+    match worker::transcribe(model, audio, progress, call_on).and_then(|text| save(audio, &text)) {
         Ok(()) => log::info!("[transcribe] {name}: done in {} s", started.elapsed().as_secs()),
         Err(error) => {
             log::error!("[transcribe] {name}: {error}; tried again by Retry or at the next start");

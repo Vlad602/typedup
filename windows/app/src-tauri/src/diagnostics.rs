@@ -63,7 +63,7 @@ fn text(app: &AppHandle) -> String {
         ("Windows", windows_version()),
         ("Processor", format!("{} ({cores} threads)", processor())),
         ("Architecture", format!("{}, AVX2 {}", std::env::consts::ARCH, avx2())),
-        ("Memory", format!("{:.1} GB", memory() as f64 / 1_073_741_824.0)),
+        ("Memory", memory()),
     ]);
 
     section(&mut out, "Audio", &[
@@ -100,7 +100,7 @@ fn text(app: &AppHandle) -> String {
         Model::Missing => "not downloaded (tried again in a while)".to_string(),
         Model::Ready => "ready".to_string(),
     };
-    let line = app.state::<updates::Updates>().line(true);
+    let line = app.state::<updates::Updates>().line(None);
     section(&mut out, "Now", &[
         ("In a call", yes(detect::in_call(app))),
         ("Speech model", model),
@@ -146,7 +146,7 @@ pub fn windows_version() -> String {
     )
 }
 
-fn processor() -> String {
+pub(crate) fn processor() -> String {
     registry_text(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString")
         .map_or_else(|| "unknown".into(), |name| name.trim().to_string())
 }
@@ -159,11 +159,42 @@ fn avx2() -> &'static str {
     return "does not apply";
 }
 
-fn memory() -> u64 {
+/// What the processor can do that whisper.cpp's speed hangs on (the transcription's log).
+pub(crate) fn cpu_features() -> String {
+    #[cfg(target_arch = "x86_64")]
+    return format!(
+        "AVX2 {}, FMA {}, AVX-512 {}",
+        avx2(),
+        if std::arch::is_x86_feature_detected!("fma") { "yes" } else { "no" },
+        if std::arch::is_x86_feature_detected!("avx512f") { "yes" } else { "no" }
+    );
+    #[cfg(not(target_arch = "x86_64"))]
+    return format!("{}, no AVX", std::env::consts::ARCH);
+}
+
+const GB: f64 = 1_073_741_824.0;
+
+/// "16.0 GB total, 2.1 GB available": little available, and Whisper waits on the disk.
+pub(crate) fn memory() -> String {
     use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     let mut status: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
     status.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
-    if unsafe { GlobalMemoryStatusEx(&mut status) } != 0 { status.ullTotalPhys } else { 0 }
+    if unsafe { GlobalMemoryStatusEx(&mut status) } == 0 {
+        return "unknown".into();
+    }
+    format!("{:.1} GB total, {:.1} GB available", status.ullTotalPhys as f64 / GB, status.ullAvailPhys as f64 / GB)
+}
+
+/// This process so far: "peak 1.4 GB, 812k page faults" (the transcription's log).
+pub(crate) fn own_memory() -> String {
+    use windows_sys::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    let mut counters: PROCESS_MEMORY_COUNTERS = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+    let process = unsafe { windows::Win32::System::Threading::GetCurrentProcess() };
+    if unsafe { GetProcessMemoryInfo(process.0, &mut counters, size) } == 0 {
+        return "unknown".into();
+    }
+    format!("peak {:.1} GB, {}k page faults", counters.PeakWorkingSetSize as f64 / GB, counters.PageFaultCount / 1000)
 }
 
 fn wide(text: &str) -> Vec<u16> {

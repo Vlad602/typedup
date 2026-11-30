@@ -28,6 +28,38 @@ const BACKGROUND: &str = "--background";
 // shortcut: Debug for the first weeks of Windows testers (2026-11-30); lower to Info once their reports go quiet.
 pub const OWN_LOG_LEVEL: log::LevelFilter = log::LevelFilter::Debug;
 
+/// Why this run ends, for its last log line (`ended`); unset: Windows or something else asked.
+static QUITTING: std::sync::Mutex<&str> = std::sync::Mutex::new("");
+
+/// Lies in the app's folder while it runs. Found at a start: the run before ended without its last
+/// log line (a crash, a kill, power lost, or Windows ending it without a word).
+fn running_marker(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path().app_config_dir().ok().map(|dir| dir.join("running"))
+}
+
+/// This run's start: says how the last one ended, and leaves the marker.
+pub fn mark_running(app: &AppHandle) {
+    let Some(marker) = running_marker(app) else { return };
+    if marker.exists() {
+        // Windows' uptime tells a restart of the computer from a crash of the app.
+        let up = unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount64() } / 60_000;
+        log::warn!("[app] the last run ended without its exit line (a crash, a kill or power lost); Windows up {up} min");
+    }
+    let _ = marker.parent().map(std::fs::create_dir_all);
+    if let Err(error) = std::fs::write(&marker, b"") {
+        log::warn!("[app] running marker: {error}");
+    }
+}
+
+/// The run's last log line; the marker goes, so the next start knows it ended as it should.
+pub fn ended(app: &AppHandle, why: &str) {
+    log::info!("[app] quitting: {why}");
+    log::logger().flush();
+    if let Some(marker) = running_marker(app) {
+        let _ = std::fs::remove_file(marker);
+    }
+}
+
 fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -45,7 +77,9 @@ fn main() {
         // First of all: a second launch only brings the running copy's window forward — unless it
         // is the sign-in entry, which never opens the window.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if !args.iter().any(|arg| arg == BACKGROUND) {
+            let background = args.iter().any(|arg| arg == BACKGROUND);
+            log::info!("[app] a second launch{} went to this copy", if background { " (background)" } else { "" });
+            if !background {
                 show_main(app);
             }
         }))
@@ -134,7 +168,10 @@ fn main() {
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "open" => show_main(app),
                     "settings" => settings::show(app),
-                    "quit" => app.exit(0),
+                    "quit" => {
+                        *QUITTING.lock().unwrap() = "Quit in the tray";
+                        app.exit(0)
+                    }
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
@@ -171,6 +208,7 @@ fn main() {
                 diagnostics::windows_version(),
                 std::env::consts::ARCH
             );
+            mark_running(app.handle());
             if !background {
                 show_main(app.handle());
             }
@@ -193,6 +231,14 @@ fn main() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 recorder::finish(app);
+                let why = *QUITTING.lock().unwrap();
+                use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SHUTTINGDOWN};
+                let why = match why {
+                    "" if unsafe { GetSystemMetrics(SM_SHUTTINGDOWN) } != 0 => "Windows is signing out or shutting down",
+                    "" => "asked to quit (not from the tray)",
+                    why => why,
+                };
+                ended(app, why);
             }
         });
 }

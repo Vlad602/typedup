@@ -6,6 +6,7 @@ pub mod debounce;
 pub mod diagnostics;
 pub mod folders;
 pub mod mp4;
+pub mod progress;
 pub mod sides;
 pub mod sources;
 pub mod timeline;

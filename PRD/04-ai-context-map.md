@@ -354,6 +354,8 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      из Transcriber — окна для языка, голосование, галлюцинации, «Я»/«Me»;
                                      first_is_mix — какая крайняя дорожка микс (по звуку: у 0.1.0–0.1.1 и у
                                      новых записей Media Foundation перечисляет их в разном порядке)
+    src/progress.rs                  ход расшифровки: строка воркера `progress <side> <%> <% всего>` и её
+                                     разбор; % всего — стороны весят по длине своего звука (тесты)
     src/mp4.rs                       длина записи из заголовка .m4a (moov → mvhd), без чтения звука; у
                                      пишущейся ещё нет moov — её нет и в списке
     src/folders.rs                   папки записей (на Windows): каждая один раз (регистр букв и
@@ -407,8 +409,24 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      пути из окна принимаются только .m4a прямо в одной из этих папок
     src/worker.rs                    процесс расшифровки (= TranscriptionWorker, та же программа с
                                      --transcribe-worker): дорожки 2 и 3 через Media Foundation, Whisper на
-                                     каждую сторону; у приложения — в Job Object (уходит с ним), приоритет
-                                     ниже обычного, строки журнала через stderr
+                                     каждую сторону; у приложения — в Job Object (уходит с ним); приоритет
+                                     ниже обычного только пока идёт звонок или запись, иначе обычный
+                                     (SetPriorityClass из цикла ожидания, раз в 0,5 с; каждая смена — строка
+                                     `[transcribe] priority …`); сам воркер при старте выходит из power
+                                     throttling Windows 11 (EcoQoS: скорость и таймер; строка `power
+                                     throttling: off …`), строки журнала через stderr. Ход: колбэк whisper.cpp →
+                                     строка `progress <side> <% стороны> <% всего>` (core progress.rs; при
+                                     перемене, не чаще раза в секунду, 100 — всегда); приложение её в лог не
+                                     пишет, а кладёт в State.progress и шлёт событие transcription-progress
+                                     {path, percent} — строка записи в главном окне «… · Transcribing: 45%»;
+                                     в лог — раз в 10 %: `[transcribe] 40% (call side 22%) after 512 s`.
+                                     Почему медленно — в логе каждого прогона: `audio: room … s, call … s`,
+                                     `machine: <процессор>; N core(s), M logical; AVX2/FMA/AVX-512; T
+                                     thread(s)`, `memory: 16.0 GB total, 2.1 GB available`, `model: <файл>,
+                                     … MB`, `whisper.cpp: <system info сборки>`, в конце стороны `<side>
+                                     side: A s of audio in B s, 0.64× realtime` и `<side> side: worker peak
+                                     1.4 GB, 812k page faults` (GetProcessMemoryInfo; Diagnostics → Memory —
+                                     то же «total, available»)
     src/models.rs                    модель речи (= ModelSetup): whisper.cpp large-v3-turbo q5_0, при запуске,
                                      с закреплённой ревизии; сохраняется только при совпадении SHA-256; нет
                                      сети — снова через 10 мин или по «Retry» в строке над списком; `line` —
@@ -428,7 +446,13 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      время со смещением и уровень; уровень своего кода — OWN_LOG_LEVEL в
                                      main.rs (сейчас Debug, библиотеки — Info; shortcut: понизить до Info),
                                      паника — в журнал перед обычной обработкой, ошибки скриптов окон —
-                                     ui/errors.js → plugin:log|log
+                                     ui/errors.js → plugin:log|log. Начало и конец прогона (main.rs):
+                                     последняя строка — `[app] quitting: <почему>` (Quit in the tray /
+                                     Windows is signing out or shutting down / asked to quit / installing
+                                     version …); пока приложение идёт, лежит отметка running в папке
+                                     настроек — нашлась при запуске: `[app] the last run ended without its
+                                     exit line …; Windows up N min` (сбой, снятие, питание; аптайм отличает
+                                     перезагрузку). Второй запуск: `[app] a second launch went to this copy`
     src/updates.rs                   обновления (= Updater.swift): список windows/latest.json, подпись,
                                      установка, когда человек отошёл и окна приложения нет на экране
                                      (тогда возвращается в трей; после «Restart to Update» — с окном:
