@@ -409,8 +409,12 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      пути из окна принимаются только .m4a прямо в одной из этих папок
     src/worker.rs                    процесс расшифровки (= TranscriptionWorker, та же программа с
                                      --transcribe-worker): дорожки 2 и 3 через Media Foundation, Whisper на
-                                     каждую сторону; у приложения — в Job Object (уходит с ним), приоритет
-                                     ниже обычного, строки журнала через stderr. Ход: колбэк whisper.cpp →
+                                     каждую сторону; у приложения — в Job Object (уходит с ним); приоритет
+                                     ниже обычного только пока идёт звонок или запись, иначе обычный
+                                     (SetPriorityClass из цикла ожидания, раз в 0,5 с; каждая смена — строка
+                                     `[transcribe] priority …`); сам воркер при старте выходит из power
+                                     throttling Windows 11 (EcoQoS: скорость и таймер; строка `power
+                                     throttling: off …`), строки журнала через stderr. Ход: колбэк whisper.cpp →
                                      строка `progress <side> <% стороны> <% всего>` (core progress.rs; при
                                      перемене, не чаще раза в секунду, 100 — всегда); приложение её в лог не
                                      пишет, а кладёт в State.progress и шлёт событие transcription-progress

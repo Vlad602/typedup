@@ -18,7 +18,7 @@ use std::io::{BufRead, BufReader};
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -38,7 +38,11 @@ use windows::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
-use windows::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW};
+use windows::Win32::System::Threading::{
+    GetCurrentProcess, ProcessPowerThrottling, SetPriorityClass, SetProcessInformation, BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW,
+    NORMAL_PRIORITY_CLASS, PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+    PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, PROCESS_POWER_THROTTLING_STATE,
+};
 
 pub const ARGUMENT: &str = "--transcribe-worker";
 /// A pause longer than this breaks one side's line, so the other side's can slot in (as on the Mac).
@@ -47,8 +51,14 @@ const LINE_GAP: f64 = 1.5;
 // MARK: - The app's side
 
 /// Transcribes one recording in a worker and returns the text (empty: no speech). `progress` hears the
-/// whole job's percent as the worker tells it.
-pub fn transcribe(model: &Path, audio: &Path, progress: impl Fn(u8) + Send + 'static) -> Result<String, String> {
+/// whole job's percent as the worker tells it; `call_on`: a call or a recording is on (the worker then
+/// gives way to it).
+pub fn transcribe(
+    model: &Path,
+    audio: &Path,
+    progress: impl Fn(u8) + Send + 'static,
+    call_on: impl Fn() -> bool,
+) -> Result<String, String> {
     let out = std::env::temp_dir().join(format!("typedup-{}.txt", std::process::id()));
     let limit = time_limit(audio);
     let exe = std::env::current_exe().map_err(|e| format!("the transcription process did not start: {e}"))?;
@@ -69,7 +79,7 @@ pub fn transcribe(model: &Path, audio: &Path, progress: impl Fn(u8) + Send + 'st
         }
         None => log::warn!("[transcribe] no job object: the process is not tied to the app"),
     }
-    log::info!("[transcribe] process {} started; time limit {} min", child.id(), limit.as_secs() / 60);
+    log::info!("[transcribe] process {} started below normal priority; time limit {} min", child.id(), limit.as_secs() / 60);
     let started = Instant::now();
     // Its lines, as they come (read to the end: a full pipe would stop it). Progress goes to the window,
     // and into the log at each tenth.
@@ -90,7 +100,12 @@ pub fn transcribe(model: &Path, audio: &Path, progress: impl Fn(u8) + Send + 'st
             }
         })
     });
+    let mut low = true; // as started
     let status = loop {
+        if call_on() != low {
+            low = !low;
+            set_priority(&child, low);
+        }
         match child.try_wait() {
             Ok(Some(status)) => break Some(status),
             Ok(None) if started.elapsed() < limit => std::thread::sleep(Duration::from_millis(500)),
@@ -115,6 +130,16 @@ pub fn transcribe(model: &Path, audio: &Path, progress: impl Fn(u8) + Send + 'st
     };
     let _ = std::fs::remove_file(&out);
     result
+}
+
+/// Below normal only while a call or a recording is on: the call comes first, and the rest of the time
+/// the transcription runs at full speed (2026-11-30: idle, it crawled until the next call).
+fn set_priority(child: &Child, low: bool) {
+    let class = if low { BELOW_NORMAL_PRIORITY_CLASS } else { NORMAL_PRIORITY_CLASS };
+    match unsafe { SetPriorityClass(HANDLE(child.as_raw_handle()), class) } {
+        Ok(()) => log::info!("[transcribe] priority {}", if low { "below normal: a call is on" } else { "normal: no call" }),
+        Err(error) => log::warn!("[transcribe] priority not changed: {error}"),
+    }
 }
 
 /// Generous — a net for a worker that hangs, not a deadline: half an hour plus six times the call. A
@@ -189,6 +214,7 @@ pub fn run_if_asked() -> Option<i32> {
         eprintln!("started without what it needs");
         return Some(64);
     };
+    eprintln!("power throttling: {}", unthrottle());
     let done = transcribe_file(&model, &audio).and_then(|text| std::fs::write(&out, text).map_err(|e| format!("{}: {e}", out.display())));
     Some(match done {
         Ok(()) => 0,
@@ -197,6 +223,22 @@ pub fn run_if_asked() -> Option<i32> {
             1
         }
     })
+}
+
+/// Out of Windows 11's power throttling (EcoQoS): a windowless process below normal priority is put on
+/// efficiency cores at low clocks while the computer is otherwise idle. For the whole process: ggml's
+/// threads follow it, none sets its own.
+fn unthrottle() -> String {
+    let state = PROCESS_POWER_THROTTLING_STATE {
+        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,
+        StateMask: 0, // controlled and off: never throttled
+    };
+    let size = std::mem::size_of_val(&state) as u32;
+    match unsafe { SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &state as *const _ as *const std::ffi::c_void, size) } {
+        Ok(()) => "off (execution speed and timer resolution)".into(),
+        Err(error) => format!("could not be turned off: {error}"),
+    }
 }
 
 fn transcribe_file(model: &Path, audio: &Path) -> Result<String, String> {
