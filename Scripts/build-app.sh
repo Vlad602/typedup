@@ -55,7 +55,7 @@ cp "$ROOT/Scripts/Info.plist" "$APP/Contents/Info.plist"
 # Stamp what this build is, before codesign seals Info.plist (see Sources/Recorder/AppInfo.swift):
 # build number = commit count, GitCommit = the exact source ("+" = uncommitted code).
 if git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    BUILD_NUMBER="${BUILD_NUMBER:-$(git -C "$ROOT" rev-list --count HEAD)}"
+    BUILD_NUMBER="${BUILD_NUMBER:-$(( 200 + $(git -C "$ROOT" rev-list --count HEAD) ))}"  # 200: as Scripts/release.sh BUILD_BASE
     COMMIT="$(git -C "$ROOT" rev-parse --short HEAD)"
     git -C "$ROOT" diff --quiet HEAD -- Sources Package.swift Scripts || COMMIT="$COMMIT+"
     /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$APP/Contents/Info.plist"

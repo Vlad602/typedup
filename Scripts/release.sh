@@ -162,7 +162,9 @@ else
 fi
 # The build number is the count of commits: it grows with every release, and the app only ever
 # moves up by it.
-BUILD="${BUILD:-$(git rev-list --count HEAD)}"
+# The public repository started on 2026-11-30 with one commit; releases before it went up to build 153.
+BUILD_BASE=200
+BUILD="${BUILD:-$(( BUILD_BASE + $(git rev-list --count HEAD) ))}"
 [[ "$BUILD" =~ ^[0-9]+$ ]] || die "the build number must be a number: $BUILD"
 # What the last list offers must be below this build, or no installed copy would move to it.
 if [[ -f "$LIST" ]]; then

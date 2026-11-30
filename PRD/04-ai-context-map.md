@@ -912,7 +912,7 @@ Update» в настройках, после которого окно возв�
 bash Scripts/build-app.sh      # собрать Typed Up.app (подпись Recorder Dev или ad-hoc; защищённый режим, право на микрофон)
 codesign -dvvv "Typed Up.app" 2>&1 | grep flags                 # flags=0x10000(runtime) — защищённый режим
 codesign -d --entitlements - --xml "Typed Up.app" | plutil -convert xml1 -o - -   # права в подписи
-                               # штамп сборки до подписи: CFBundleVersion = число коммитов,
+                               # штамп сборки до подписи: CFBundleVersion = 200 + число коммитов,
                                # GitCommit = короткий хэш (+ «+», если в коде есть
                                # незакоммиченные правки). Версию для людей ставит выпуск (release.sh)
 open "Typed Up.app"
