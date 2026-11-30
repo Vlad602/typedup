@@ -15,7 +15,7 @@ use crate::recorder::{self, Command};
 use crate::settings;
 use typedup_core::debounce::{CallDebouncer, Event, Source};
 use typedup_core::sources::{active_sources, AudioUse, Kind, ALL};
-use typedup_core::stopped::{clock, StoppedCall, BEAT};
+use typedup_core::stopped::{clock, StoppedCall, AT_LAUNCH, BEAT};
 use windows::core::Interface;
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::Media::Audio::{
@@ -180,7 +180,7 @@ pub fn start(app: &AppHandle) {
         let launched = unix_now();
         // The call stopped by hand before this run, looked at once: when this run finds its first call.
         let mut remembered = stopped_file(&app).and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| StoppedCall::from_text(&t));
-        let (mut kept, mut on_disk) = (None, true); // a file from before goes after its one look
+        let (mut kept, mut on_disk) = (None, true); // a file from before goes once its one look is done
         let mut debouncer = CallDebouncer::default();
         let mut failing = false;
         loop {
@@ -217,7 +217,14 @@ pub fn start(app: &AppHandle) {
                     kept = Some((call, None)); // written again now, with this run's "seen"
                 }
             }
-            keep_stopped(&app, &mut kept, &mut on_disk);
+            // No call found at the start: the remembered one is over. Until then its file stays, so a
+            // crash in those seconds does not lose it.
+            if remembered.is_some() && started.elapsed() > Duration::from_secs(AT_LAUNCH) {
+                remembered = None;
+            }
+            if remembered.is_none() {
+                keep_stopped(&app, &mut kept, &mut on_disk);
+            }
             std::thread::sleep(POLL);
         }
     });

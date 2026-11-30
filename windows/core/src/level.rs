@@ -5,7 +5,11 @@
 //! A tester's call (Windows 0.1.2): the other side peaked at −10 dBFS, the microphone at −22 dBFS —
 //! the owner's own voice was hard to hear in the recording.
 //!
-//! Per 10 ms frame of the microphone: its level; a frame well above the room's noise floor is speech;
+//! Per 10 ms frame of the microphone: its level; a frame well above the room's noise floor is speech
+//! (digital silence — before the first packet, a stall filled with zeros — does not move the floor,
+//! and the floor never goes below `FLOOR_MIN`). No echo cancelling on Windows yet (WebRTC, stage W2):
+//! with speakers the microphone hears the other side, so while the other side sounds a frame is the
+//! owner's speech only when it is `OVER_FAR` dB louder than the other side — echo is not raised;
 //! the speech level, smoothed, gives the gain that would bring it to `TARGET`, between 0 and `MAX`;
 //! the gain goes there at most `UP` / `DOWN` dB a frame and is ramped sample by sample, so it never
 //! steps. Not speech: the gain stays where it is — a pause or the room is not pumped up. The sum is
@@ -23,8 +27,13 @@ const DOWN: f32 = 0.1;
 /// A frame is speech when it is this far above the noise floor, and above `QUIETEST`.
 const ABOVE_FLOOR: f32 = 10.0;
 const QUIETEST: f32 = -55.0;
-/// The noise floor follows a quieter frame at once, a louder one at 1 dB a second.
+/// The noise floor follows a quieter frame at once, a louder one at 1 dB a second; never below
+/// `FLOOR_MIN`, and a frame under `DIGITAL_ZERO` (1 LSB is −96 dBFS) is not room noise at all.
 const FLOOR_RISE: f32 = 0.01;
+const FLOOR_MIN: f32 = -70.0;
+const DIGITAL_ZERO: f32 = -90.0;
+/// While the other side is above `QUIETEST`, the microphone must be this much louder to be speech.
+const OVER_FAR: f32 = 6.0;
 /// Of the speech level, a frame's share (≈ 0.2 s of speech).
 const SMOOTH: f32 = 0.05;
 /// Above this (of full scale) the sum is bent smoothly toward full scale, never past it.
@@ -37,6 +46,7 @@ pub struct MicLevel {
     floor: f32,    // dBFS
     speech: Option<f32>, // dBFS, smoothed
     power: f32,
+    far_power: f32,
     count: usize,
     speech_frames: u64,
     gain_sum: f64, // dB, over speech frames
@@ -45,7 +55,7 @@ pub struct MicLevel {
 
 impl Default for MicLevel {
     fn default() -> Self {
-        MicLevel { gain: 1.0, step: 0.0, gain_db: 0.0, floor: 0.0, speech: None, power: 0.0, count: 0, speech_frames: 0, gain_sum: 0.0, gain_max: 0.0 }
+        MicLevel { gain: 1.0, step: 0.0, gain_db: 0.0, floor: 0.0, speech: None, power: 0.0, far_power: 0.0, count: 0, speech_frames: 0, gain_sum: 0.0, gain_max: 0.0 }
     }
 }
 
@@ -57,10 +67,11 @@ impl MicLevel {
         mic.iter()
             .zip(system)
             .map(|(&m, &s)| {
-                let m = m as f32 / 32_768.0;
-                let out = soft_limit(m * self.gain + s as f32 / 32_768.0);
+                let (m, s) = (m as f32 / 32_768.0, s as f32 / 32_768.0);
+                let out = soft_limit(m * self.gain + s);
                 self.gain += self.step;
                 self.power += m * m;
+                self.far_power += s * s;
                 self.count += 1;
                 if self.count == FRAME {
                     self.frame();
@@ -83,9 +94,12 @@ impl MicLevel {
 
     fn frame(&mut self) {
         let level = 10.0 * (self.power / FRAME as f32 + 1e-12).log10();
-        (self.power, self.count) = (0.0, 0);
-        let speaking = level > QUIETEST && level > self.floor + ABOVE_FLOOR;
-        self.floor = if level < self.floor { level } else { self.floor + FLOOR_RISE };
+        let far = 10.0 * (self.far_power / FRAME as f32 + 1e-12).log10();
+        (self.power, self.far_power, self.count) = (0.0, 0.0, 0);
+        let speaking = level > QUIETEST && level > self.floor + ABOVE_FLOOR && (far < QUIETEST || level >= far + OVER_FAR);
+        if level > DIGITAL_ZERO {
+            self.floor = if level < self.floor { level.max(FLOOR_MIN) } else { self.floor + FLOOR_RISE };
+        }
         // The ramp to the last goal is done: start the next one from exactly there.
         self.gain = db_to_gain(self.gain_db);
         if speaking {
@@ -176,6 +190,30 @@ mod tests {
         level.mix(&silent(10 * RATE), &silent(10 * RATE));
         assert_eq!(level.gain_db(), 0.0);
         assert_eq!(level.summary(), (0.0, 0.0));
+    }
+
+    #[test]
+    fn room_noise_after_digital_silence_is_not_pumped() {
+        let mut level = MicLevel::default();
+        level.mix(&silent(5 * RATE), &silent(5 * RATE)); // before the first packet, a stall
+        let noise = speech(20.0, -200.0, -50.0);
+        level.mix(&noise, &silent(noise.len()));
+        assert_eq!(level.gain_db(), 0.0);
+        assert!(level.floor > -52.0, "floor {}", level.floor);
+    }
+
+    #[test]
+    fn the_other_side_in_the_microphone_is_not_raised() {
+        // Speakers: the microphone hears the other side 15 dB down (echo), no one speaks in the room.
+        let far = speech(20.0, -20.0, -70.0);
+        let echo: Vec<i16> = far.iter().map(|&v| (v as f32 * db_to_gain(-15.0)) as i16).collect();
+        let mut level = MicLevel::default();
+        level.mix(&echo, &far);
+        assert_eq!(level.gain_db(), 0.0);
+        // The owner speaks while the other side is silent: raised.
+        let near = speech(10.0, -38.0, -70.0);
+        level.mix(&near, &silent(near.len()));
+        assert!(level.gain_db() > 10.0, "gain {}", level.gain_db());
     }
 
     #[test]
