@@ -96,13 +96,6 @@ impl Track {
     }
 }
 
-/// The three tracks of one block, as the Mac's file has them: 1 the mix, 2 the microphone, 3 the
-/// system sound (the order is a contract). The mix is a plain sum here; echo cancelling and the
-/// rest come with WebRTC (stage W2).
-pub fn mix(mic: &[i16], system: &[i16]) -> Vec<i16> {
-    mic.iter().zip(system).map(|(&m, &s)| (m as i32 + s as i32).clamp(i16::MIN as i32, i16::MAX as i32) as i16).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -153,10 +146,5 @@ mod tests {
         assert_eq!(t.end(), 110);
         assert_eq!(index_at(10 * MS), 480);
         assert_eq!(ticks_at(480), 10 * MS);
-    }
-
-    #[test]
-    fn the_mix_is_a_clamped_sum() {
-        assert_eq!(mix(&[1, 30_000, -30_000], &[2, 10_000, -10_000]), vec![3, 32_767, -32_768]);
     }
 }
