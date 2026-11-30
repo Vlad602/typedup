@@ -8,7 +8,7 @@ struct MiniPlayerView: View {
     @Environment(AppState.self) private var app
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Layout.space2) {
             Button(action: togglePlayPause) {
                 Image(systemName: app.playback.isPlaying ? "pause.fill" : "play.fill")
                     .font(.system(size: 15, weight: .semibold))
@@ -56,11 +56,11 @@ struct MiniPlayerView: View {
             .help("Close player")
             .accessibilityLabel("Close player")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)   // ~20% выше прежней подложки
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, Layout.space3)
+        .padding(.vertical, Layout.space3)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Layout.cardRadius, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: Layout.cardRadius, style: .continuous)
                 .strokeBorder(.white.opacity(0.08), lineWidth: 1)
         )
     }

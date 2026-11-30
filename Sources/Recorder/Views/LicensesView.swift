@@ -32,8 +32,8 @@ struct LicensesView: View {
     @State private var selected: Licenses.Component? = Licenses.all.first
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Layout.space4) {
+            VStack(alignment: .leading, spacing: Layout.space2) {
                 Text("Acknowledgements")
                     .font(.title2.weight(.semibold))
                 Text("\(AppInfo.name) is built on other people’s work: the libraries inside the app and the models it downloads. Their licenses:")
@@ -52,14 +52,14 @@ struct LicensesView: View {
                         .font(.system(size: 11, design: .monospaced))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(12)
+                        .padding(Layout.space3)
                 }
                 // A new text starts at its top, not where the previous one was scrolled to.
                 .id(selected)
             }
             .frame(height: 380)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.separator))
+            .clipShape(RoundedRectangle(cornerRadius: Layout.controlRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Layout.controlRadius, style: .continuous).strokeBorder(.separator))
 
             HStack {
                 Spacer()
@@ -68,7 +68,7 @@ struct LicensesView: View {
                     .controlSize(.large)
             }
         }
-        .padding(20)
+        .padding(Layout.margin)
         // Wide enough for a license laid out in 80 columns not to be re-wrapped.
         .frame(width: 820)
     }

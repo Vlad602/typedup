@@ -91,14 +91,8 @@ struct LicenseRow: View {
     var body: some View {
         let line = Self.line(app.license.standing, key: app.license.keyShown)
         HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(line.title)
-                Text(line.detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 12)
+            LabelWithNote(line.title, note: line.detail)
+            Spacer(minLength: Layout.trailingGap)
             if line.buttons {
                 Button("Buy…") { app.license.buy() }
                 Button("Enter Key…") { showsKeyEntry = true }

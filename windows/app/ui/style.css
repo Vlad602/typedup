@@ -7,6 +7,36 @@
     --font-body: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
     --font-small: "Segoe UI Variable Small", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
 
+    /* The layout grid (decision 2026-11-30): every space, size and radius below comes from here.
+       8 px unit; spaces only from 4 8 12 16 24 32. Same values as the Mac's `Layout`. */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 24px;
+    --space-6: 32px;
+    --margin: var(--space-5);          /* outer margin of every window */
+    --card-pad: var(--space-4);        /* inside every card */
+    --section-gap: var(--space-5);     /* between sections */
+    --title-gap: var(--space-2);       /* section title → its first card */
+    --stack-gap: var(--space-1);       /* cards of one section */
+    --note-gap: var(--space-1);        /* label → its note */
+    --row-height: 56px;                /* a card row, a list row */
+    --icon-column: 32px;               /* icon buttons and badges: one column width */
+    --control-height: 32px;            /* buttons, pickers */
+    --trailing-width: 96px;            /* stacked trailing buttons share one width (at least) */
+    --dot: 8px;                        /* the status dot */
+    --radius-card: 8px;
+    --radius-control: 4px;
+    /* Type scale: title / section / row name / meta. */
+    --text-title: 26px;
+    --text-section: 14px;
+    --text-name: 14px;
+    --text-meta: 12px;
+    --text-control: 13px;
+    --line-name: 20px;
+    --line-meta: 16px;
+
     /* Light theme */
     --paper-solid: #fbfaf9;
 
@@ -112,7 +142,7 @@ body {
     background-color: var(--paper-solid);
     color: var(--ink);
     font-family: var(--font-body);
-    font-size: 14px;
+    font-size: var(--text-name);
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -131,23 +161,24 @@ body.settings {
 /* ── Main Window Layout ────────────────────────────────────────────── */
 
 main {
-    padding: 24px;
+    padding: var(--margin);
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: var(--space-4);
 }
 
-.app-header {
+/* Glyphs of icon buttons sit on the content's right line, over the badges' column. */
+.app-header, .section-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-top: 2px;
+    padding-right: var(--space-2);
 }
 
 .app-title {
     margin: 0;
     font-family: var(--font-display);
-    font-size: 26px;
+    font-size: var(--text-title);
     font-weight: 700;
     letter-spacing: -0.025em;
     line-height: 1.2;
@@ -160,9 +191,9 @@ main {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 4px;
+    width: var(--icon-column);
+    height: var(--icon-column);
+    border-radius: var(--radius-control);
     border: 1px solid transparent;
     background: transparent;
     color: var(--muted);
@@ -191,26 +222,26 @@ main {
 .card {
     background-color: var(--card-bg);
     border: 1px solid var(--card-border);
-    border-radius: 8px;
+    border-radius: var(--radius-card);
     box-shadow: var(--card-shadow);
 }
 
 /* ── Status Card ───────────────────────────────────────────────────── */
 
 .status-card {
-    padding: 16px 18px;
+    padding: var(--card-pad);
 }
 
 .status-indicator-row {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-2);
 }
 
 .status-dot {
     display: inline-block;
-    width: 9px;
-    height: 9px;
+    width: var(--dot);
+    height: var(--dot);
     border-radius: 50%;
     flex-shrink: 0;
 }
@@ -226,8 +257,9 @@ main {
 
 .status-label {
     font-family: var(--font-display);
-    font-size: 15px;
+    font-size: var(--text-section);
     font-weight: 600;
+    line-height: var(--line-name);
     color: var(--ink);
 }
 
@@ -236,15 +268,17 @@ main {
     margin-left: auto;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    justify-content: center;
+    gap: var(--space-2);
 }
 
+/* Under the label, not under the dot. */
 .status-note {
-    margin: 6px 0 0 19px;
+    margin: var(--note-gap) 0 0 calc(var(--dot) + var(--space-2));
     font-family: var(--font-small);
-    font-size: 13px;
+    font-size: var(--text-meta);
     color: var(--muted);
-    line-height: 1.4;
+    line-height: var(--line-meta);
 }
 
 /* ── Recent Recordings Section ─────────────────────────────────────── */
@@ -252,21 +286,23 @@ main {
 .recordings-section {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--title-gap);
+    /* main's gap + this = the section gap */
+    margin-top: calc(var(--section-gap) - var(--space-4));
 }
 
-.section-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-
-.section-header h2 {
+.section-header h2, .section-title {
     margin: 0;
     font-family: var(--font-display);
-    font-size: 15px;
+    font-size: var(--text-section);
     font-weight: 600;
+    line-height: var(--line-name);
     color: var(--ink);
+}
+
+/* The folder button keeps the header as tall as a title line: the gap under it stays the title gap. */
+.section-header .icon-button {
+    margin: calc((var(--line-name) - var(--icon-column)) / 2) 0;
 }
 
 .empty-state {
@@ -275,30 +311,31 @@ main {
     align-items: center;
     justify-content: center;
     text-align: center;
-    padding: 60px 20px 64px;
-    border-radius: 8px;
+    padding: calc(2 * var(--space-6)) var(--space-5);
+    border-radius: var(--radius-card);
 }
 
 .empty-icon {
     color: var(--muted);
     opacity: 0.55;
-    margin-bottom: 12px;
+    margin-bottom: var(--space-3);
 }
 
 .empty-title {
-    margin: 0 0 6px 0;
+    margin: 0 0 var(--note-gap) 0;
     font-family: var(--font-display);
-    font-size: 14px;
+    font-size: var(--text-name);
     font-weight: 600;
+    line-height: var(--line-name);
     color: var(--ink);
 }
 
 .empty {
     margin: 0;
     font-family: var(--font-small);
-    font-size: 13px;
+    font-size: var(--text-meta);
     color: var(--muted);
-    line-height: 1.5;
+    line-height: var(--line-meta);
     max-width: 36ch;
 }
 
@@ -307,10 +344,11 @@ main {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 10px 14px;
+    gap: var(--space-4);
+    padding: var(--space-3) var(--card-pad);
     font-family: var(--font-small);
-    font-size: 13px;
+    font-size: var(--text-meta);
+    line-height: var(--line-meta);
     color: var(--muted);
 }
 
@@ -327,25 +365,27 @@ main {
     top: 0;
     z-index: 1;
     margin: 0;
-    padding: 10px 2px 6px;
+    /* Its text over the rows' text: the card's border and padding in. */
+    padding: var(--space-3) 0 var(--space-2) calc(var(--card-pad) + 1px);
     background-color: var(--paper-solid);
     font-family: var(--font-small);
-    font-size: 12px;
+    font-size: var(--text-meta);
     font-weight: 600;
+    line-height: var(--line-meta);
     color: var(--muted);
 }
 
 .recording-group {
-    margin-bottom: 8px;
     overflow: hidden;
 }
 
+/* The badge's glyph, not its box, sits on the content's right line. */
 .recording-row {
     display: flex;
     align-items: center;
-    gap: 12px;
-    min-height: 56px;
-    padding: 8px 10px 8px 14px;
+    gap: var(--space-3);
+    min-height: var(--row-height);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--card-pad);
 }
 
 .recording-row + .recording-row {
@@ -363,13 +403,17 @@ main {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+    font-size: var(--text-name);
     font-weight: 600;
+    line-height: var(--line-name);
     color: var(--ink);
 }
 
 .recording-meta {
+    margin-top: var(--note-gap);
     font-family: var(--font-small);
-    font-size: 12px;
+    font-size: var(--text-meta);
+    line-height: var(--line-meta);
     color: var(--muted);
 }
 
@@ -378,8 +422,8 @@ main {
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    width: 34px;
-    height: 34px;
+    width: var(--icon-column);
+    height: var(--icon-column);
     color: var(--muted);
 }
 
@@ -409,39 +453,40 @@ main {
 /* ── Settings Window Layout ────────────────────────────────────────── */
 
 .settings main {
-    padding: 16px 22px 24px;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
+    gap: var(--section-gap);
 }
 
 .settings section {
     display: flex;
     flex-direction: column;
-}
-
-.section-title {
-    margin: 8px 0 8px 2px;
-    font-family: var(--font-display);
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--muted);
+    gap: var(--title-gap);
 }
 
 .card-stack {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--stack-gap);
 }
 
+/* Label column on the left, trailing controls on one right line, centred on the row. */
 .setting-card {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding: 12px 16px;
-    min-height: 44px;
+    gap: var(--space-4);
+    padding: var(--space-3) var(--card-pad);
+    min-height: var(--row-height);
     transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+/* Buttons stacked down the right edge share one width. */
+.setting-card > button {
+    min-width: var(--trailing-width);
+}
+
+/* Two buttons side by side: the small gap of one group. */
+.setting-card > button + button {
+    margin-left: calc(var(--space-2) - var(--space-4));
 }
 
 label.setting-card {
@@ -470,7 +515,7 @@ progress {
     display: block;
     width: 100%;
     height: 4px;
-    margin-top: 6px;
+    margin-top: var(--space-1);
     border: 0;
     border-radius: 2px;
     overflow: hidden;
@@ -509,27 +554,27 @@ progress:indeterminate {
     progress:indeterminate { animation: none; background-size: 100% 100%; opacity: 0.5; }
 }
 
+/* The label column: name, then its notes at the note gap, wrapping inside the column. */
 .setting-text {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--note-gap);
     flex: 1;
     min-width: 0;
 }
 
 .name {
-    font-size: 14px;
+    font-size: var(--text-name);
     font-weight: 500;
     color: var(--ink);
-    line-height: 1.35;
+    line-height: var(--line-name);
 }
 
 .note {
     font-family: var(--font-small);
-    font-size: 12.5px;
+    font-size: var(--text-meta);
     color: var(--muted);
-    line-height: 1.4;
-    max-width: 44ch;
+    line-height: var(--line-meta);
 }
 
 /* No word left alone on a note's last line. */
@@ -537,13 +582,9 @@ progress:indeterminate {
     text-wrap: pretty;
 }
 
-.version-card {
-    margin-top: 4px;
-}
-
 .version-value {
     font-family: var(--font-body);
-    font-size: 13px;
+    font-size: var(--text-name);
     color: var(--muted);
     font-variant-numeric: tabular-nums;
 }
@@ -610,15 +651,16 @@ input[type="checkbox"][role="switch"]:focus-visible {
 
 .button, button {
     font-family: var(--font-body);
-    font-size: 13px;
+    font-size: var(--text-control);
     font-weight: 500;
     line-height: 1.4;
     color: var(--ink);
     background-color: var(--btn-bg);
     border: 1px solid var(--btn-border);
     border-bottom-color: var(--btn-border-bottom);
-    border-radius: 4px;
-    padding: 5px 14px;
+    border-radius: var(--radius-control);
+    min-height: var(--control-height);
+    padding: 0 var(--space-3);
     cursor: pointer;
     white-space: nowrap;
     user-select: none;
@@ -662,12 +704,10 @@ input[type="checkbox"][role="switch"]:focus-visible {
 
 /* ── Microphone picker and its level (Settings) ─────────────────────── */
 
-.microphone-card, .choice-card {
-    align-items: flex-start;
-}
-
-.microphone-card .setting-text, .choice-card .setting-text {
-    gap: 6px;
+/* A picker in the label column: the column's full width, a step below the name. */
+.microphone-card select, .choice-card select {
+    width: 100%;
+    margin-top: var(--space-1);
 }
 
 .balanced {
@@ -676,13 +716,14 @@ input[type="checkbox"][role="switch"]:focus-visible {
 
 select {
     font-family: var(--font-body);
-    font-size: 13px;
+    font-size: var(--text-control);
     color: var(--ink);
     background-color: var(--btn-bg);
     border: 1px solid var(--btn-border);
     border-bottom-color: var(--btn-border-bottom);
-    border-radius: 4px;
-    padding: 5px 8px;
+    border-radius: var(--radius-control);
+    height: var(--control-height);
+    padding: 0 var(--space-2);
     max-width: 100%;
 }
 
@@ -698,6 +739,7 @@ select:focus-visible {
 meter {
     width: 100%;
     height: 4px;
+    margin-top: var(--space-1);
 }
 
 meter::-webkit-meter-bar {

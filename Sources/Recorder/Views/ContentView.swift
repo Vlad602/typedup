@@ -5,7 +5,7 @@ struct ContentView: View {
 
     var body: some View {
         @Bindable var app = app
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: Layout.space4) {
             HStack {
                 Text(AppInfo.name)
                     .font(.system(.largeTitle, design: .rounded).weight(.bold))
@@ -36,7 +36,7 @@ struct ContentView: View {
             StatusCard()
 
             HStack {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Layout.noteSpacing) {
                     Text("Auto-capture meetings").fontWeight(.medium)
                     Text("Automatically record meetings and calls")
                         .font(.caption)
@@ -47,7 +47,8 @@ struct ContentView: View {
                     .toggleStyle(.switch)
                     .labelsHidden()
             }
-            .padding(.horizontal, 4)
+            // Text and switch on the status card's content lines.
+            .padding(.horizontal, Layout.cardPadding)
 
             Divider().opacity(0.4)
 
@@ -57,9 +58,9 @@ struct ContentView: View {
 
             RecordingsListView()
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 34) // clear the floating traffic-light buttons
-        .padding(.bottom, 24)
+        .padding(.horizontal, Layout.margin)
+        .padding(.top, Layout.space6) // clear the floating traffic-light buttons
+        .padding(.bottom, Layout.margin)
         .frame(minWidth: 396, idealWidth: 396, minHeight: 620)
         .background(VisualEffectView(material: .hudWindow, blendingMode: .behindWindow).ignoresSafeArea())
         .background(WindowConfigurator())

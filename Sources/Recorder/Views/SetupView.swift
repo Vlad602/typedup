@@ -11,8 +11,8 @@ struct SetupView: View {
     @Environment(AppState.self) private var app
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+            VStack(alignment: .leading, spacing: Layout.space2) {
                 Text("Welcome to \(AppInfo.name)")
                     .font(.system(.title, design: .rounded).weight(.bold))
                 Text("\(AppInfo.name) records your calls by itself and writes down who said what. Recordings and transcripts stay on this Mac.")
@@ -31,7 +31,7 @@ struct SetupView: View {
                 } control: {
                     microphoneControl
                 }
-                Divider().padding(.leading, 52)
+                Divider().padding(.leading, setupRowTextInset)
                 SetupRow(icon: "speaker.wave.2.fill", title: "System Audio") {
                     Text(systemAudioDetail)
                     if app.systemAudio == .denied, !app.systemAudioChecking {
@@ -43,28 +43,28 @@ struct SetupView: View {
                 } control: {
                     systemAudioControl
                 }
-                Divider().padding(.leading, 52)
+                Divider().padding(.leading, setupRowTextInset)
                 SetupRow(icon: "power", title: "Open at login") {
                     Text(app.loginItem.caption(error: app.loginItemError))
                 } control: {
                     OpenAtLoginSwitch()
                 }
-                Divider().padding(.leading, 52)
+                Divider().padding(.leading, setupRowTextInset)
                 SetupRow(icon: "text.bubble.fill", title: "Speech recognition") {
                     modelDetail
                 } control: {
                     modelControl
                 }
-                Divider().padding(.leading, 52)
+                Divider().padding(.leading, setupRowTextInset)
                 SetupRow(icon: "person.2.fill", title: "Names in transcripts") {
                     nameModelDetail
                 } control: {
                     nameModelControl
                 }
             }
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: Layout.cardRadius, style: .continuous))
 
-            HStack(spacing: 16) {
+            HStack(spacing: Layout.space4) {
                 // Whether a call may be recorded is the law of where the user and the others are;
                 // the app can't know it, so it says so once, where a new user reads.
                 Text("Let people know the call is being recorded. In many places the law requires everyone’s consent.")
@@ -77,7 +77,7 @@ struct SetupView: View {
                     .controlSize(.large)
             }
         }
-        .padding(24)
+        .padding(Layout.margin)
         .frame(width: 470)
         .task {
             // Permissions change in System Settings, outside the app, with no callback: look again
@@ -142,7 +142,7 @@ struct SetupView: View {
         case .checking:
             Text("Checking…")
         case .downloading(let share):
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Layout.space2) {
                 Text("Downloading \(size) MB, one time only. After that, transcripts are made offline, on this Mac.")
                 if let share {
                     ProgressView(value: share)
@@ -195,7 +195,7 @@ extension SetupView {
         case .waiting:
             Text("Downloads after speech recognition (\(size), one time). Until then other people in transcripts are \(Self.numbers).")
         case .downloading(let share):
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Layout.space2) {
                 Text("Downloading \(size), one time only. With it \(AppInfo.name) writes people’s names where the conversation shows them; until then they are \(Self.numbers).")
                 if let share {
                     ProgressView(value: share)
@@ -261,7 +261,7 @@ struct OpenAtLoginSwitch: View {
     @Environment(AppState.self) private var app
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Layout.space2) {
             if app.loginItem == .needsApproval {
                 Button("Open Login Items…") { LoginItem.openSettings() }
             }
@@ -274,6 +274,9 @@ struct OpenAtLoginSwitch: View {
     }
 }
 
+/// Where a sheet row's title starts: the card's padding, the icon's column, the gap. Dividers start here.
+private let setupRowTextInset = Layout.cardPadding + Layout.iconColumn + Layout.space3
+
 /// One line of the sheet: icon, title, what it's for (or its state), and its button / mark.
 private struct SetupRow<Detail: View, Control: View>: View {
     let icon: String
@@ -282,12 +285,12 @@ private struct SetupRow<Detail: View, Control: View>: View {
     @ViewBuilder let control: Control
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: Layout.space3) {
             Image(systemName: icon)
                 .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(.tint)
-                .frame(width: 28, height: 28)
-            VStack(alignment: .leading, spacing: 3) {
+                .frame(width: Layout.iconColumn, height: Layout.iconColumn)
+            VStack(alignment: .leading, spacing: Layout.noteSpacing) {
                 // Wraps rather than cuts: next to a wide button ("Open Settings…") the longest
                 // title was two points short of fitting and lost its last letters.
                 Text(title).fontWeight(.medium)
@@ -297,12 +300,13 @@ private struct SetupRow<Detail: View, Control: View>: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: Layout.trailingGap)
+            // Marks, switches and buttons end on one right line, each centred on the icon's line.
             control
-                .frame(minHeight: 28)
+                .frame(minWidth: Layout.iconColumn, minHeight: Layout.iconColumn, alignment: .trailing)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 12)
+        .padding(.horizontal, Layout.cardPadding)
+        .padding(.vertical, Layout.space3)
     }
 }
 
@@ -332,7 +336,7 @@ struct ModelStatus: View {
     @ViewBuilder private var names: some View {
         switch app.nameModel {
         case .downloading(let share):
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: Layout.space1) {
                 Text(share.map { "Downloading names for transcripts: \(Int($0 * 100))% of \(NameModelSetup.downloadSize)" }
                      ?? "Downloading names for transcripts (\(NameModelSetup.downloadSize))…")
                 if let share {
@@ -343,7 +347,7 @@ struct ModelStatus: View {
             }
             .modifier(StatusLine())
         case .verifying:
-            HStack(spacing: 8) {
+            HStack(spacing: Layout.space2) {
                 ProgressView().controlSize(.small)
                 Text("Checking the names download…")
             }
@@ -371,7 +375,7 @@ struct ModelStatus: View {
     @ViewBuilder private var speech: some View {
         switch app.speechModel {
         case .downloading(let share):
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: Layout.space1) {
                 Text(share.map { "Downloading speech recognition: \(Int($0 * 100))% of \(ModelSetup.downloadMegabytes) MB" }
                      ?? "Downloading speech recognition (\(ModelSetup.downloadMegabytes) MB)…")
                 if let share {
@@ -382,7 +386,7 @@ struct ModelStatus: View {
             }
             .modifier(StatusLine())
         case .preparing:
-            HStack(spacing: 8) {
+            HStack(spacing: Layout.space2) {
                 ProgressView().controlSize(.small)
                 Text("Getting speech recognition ready…")
             }
@@ -407,7 +411,6 @@ private struct StatusLine: ViewModifier {
         content
             .font(.caption)
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
