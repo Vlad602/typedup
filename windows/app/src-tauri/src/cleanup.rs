@@ -11,6 +11,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tauri::{AppHandle, Emitter};
 
+use windows::core::{Ref, Result as WinResult, HRESULT, PCWSTR};
+use windows::Win32::UI::Shell::IShellItem;
+
 use crate::{recorder, settings, transcription};
 
 const EVERY: Duration = Duration::from_secs(3600);
@@ -72,6 +75,14 @@ fn run(app: &AppHandle) {
         return log::info!("[cleanup] passed over: a recording is going on");
     }
     let due = candidates(app);
+    if due.is_empty() {
+        return log::info!("[cleanup] older than {days} days: none");
+    }
+    // The shell's file operation (`recycle`) is COM, in a single-threaded apartment on this thread.
+    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
+    if unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_err() {
+        return log::error!("[cleanup] passed over: COM did not start on this thread");
+    }
     let mut moved: Vec<typedup_core::cleanup::Trashed> = Vec::new();
     let mut refused = None;
     for (audio, size) in &due {
@@ -80,6 +91,7 @@ fn run(app: &AppHandle) {
             Err(why) => refused = Some(why),
         }
     }
+    unsafe { CoUninitialize() };
     let count = moved.len();
     if count > 0 {
         let now = now_ms();
@@ -99,18 +111,25 @@ fn run(app: &AppHandle) {
     }
 }
 
-/// The recording's files (its transcript, if any, then its audio) to the Recycle Bin, only when every
-/// one of them is checked first (`checked`): one that is not leaves all of them where they are, so a
-/// recording never loses its transcript alone (it would be transcribed again, and trashed again).
+/// The recording's files to the Recycle Bin, only when every one of them is checked first (`checked`):
+/// one that is not leaves all of them where they are. The audio goes first: it may still be refused (a
+/// player holding it open), and the recording must not lose its transcript alone (it would be transcribed
+/// again, and trashed again). A transcript left after its audio went is harmless: never chosen alone.
 fn recycle_recording(audio: &Path) -> Result<(), &'static str> {
     let text = audio.with_extension("txt");
     let has_text = std::fs::symlink_metadata(&text).is_ok_and(|m| m.is_file());
-    let files: Vec<Checked> = [has_text.then_some(text.as_path()), Some(audio)]
+    let files: Vec<Checked> = [Some(audio), has_text.then_some(text.as_path())]
         .into_iter()
         .flatten()
         .map(checked)
         .collect::<Result<_, _>>()?;
-    files.iter().try_for_each(recycle)
+    recycle(&files[0])?;
+    if let Some(text) = files.get(1) {
+        if let Err(why) = recycle(text) {
+            log::warn!("[cleanup] a transcript stayed after its recording went ({why})");
+        }
+    }
+    Ok(())
 }
 
 /// A listed file the Recycle Bin of its real volume will take: the file itself (not a link, one name
@@ -218,24 +237,80 @@ fn checked(path: &Path) -> Result<Checked, &'static str> {
     }
 }
 
-/// Into the Recycle Bin by the path it was listed and checked by; done only when it is gone from there.
+/// Into the Recycle Bin by the path it was listed and checked by, and never anywhere else: the shell's
+/// file operation is asked to recycle (`FOFX_RECYCLEONDELETE`), and `OnlyToBin` cancels, before anything
+/// happens to the file, every delete Windows would not send to the Recycle Bin, whatever the reason (the
+/// checks above miss it: global settings, a size policy). Done only when the file is gone from there.
+/// Needs COM on the thread (`run`).
 fn recycle(file: &Checked) -> Result<(), &'static str> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::UI::Shell::{
-        SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE, SHFILEOPSTRUCTW,
-    };
-    // A list of paths, each ending in a zero, the list in another.
-    let from: Vec<u16> = file.path.as_os_str().encode_wide().chain([0, 0]).collect();
-    let mut operation: SHFILEOPSTRUCTW = unsafe { std::mem::zeroed() };
-    operation.wFunc = FO_DELETE;
-    operation.pFrom = from.as_ptr();
-    operation.fFlags = (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT) as u16;
-    let result = unsafe { SHFileOperationW(&mut operation) };
-    if result == 0 && operation.fAnyOperationsAborted == 0 && std::fs::symlink_metadata(&file.path).is_err() {
-        Ok(())
-    } else {
-        Err("Windows did not move it")
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let refused = std::sync::Arc::new(AtomicBool::new(false));
+    let result = unsafe { shell_recycle(&file.path, OnlyToBin(refused.clone()).into()) };
+    if refused.load(Ordering::SeqCst) {
+        return Err("Windows would have deleted it for good: cancelled, left where it is");
     }
+    match result {
+        Ok(false) if std::fs::symlink_metadata(&file.path).is_err() => Ok(()),
+        _ => Err("Windows did not move it"),
+    }
+}
+
+/// One IFileOperation: the file deleted to the Recycle Bin, no window, no question. True: something was
+/// aborted.
+unsafe fn shell_recycle(
+    path: &Path,
+    sink: windows::Win32::UI::Shell::IFileOperationProgressSink,
+) -> windows::core::Result<bool> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::System::Com::{CoCreateInstance, IBindCtx, CLSCTX_ALL};
+    use windows::Win32::UI::Shell::{
+        FileOperation, IFileOperation, IFileOperationProgressSink, IShellItem, SHCreateItemFromParsingName,
+        FOFX_RECYCLEONDELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT,
+    };
+    unsafe {
+        let operation: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
+        operation.SetOperationFlags(FOF_ALLOWUNDO | FOFX_RECYCLEONDELETE | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI)?;
+        operation.Advise(&sink)?;
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+        let item: IShellItem = SHCreateItemFromParsingName(PCWSTR(wide.as_ptr()), None::<&IBindCtx>)?;
+        operation.DeleteItem(&item, None::<&IFileOperationProgressSink>)?;
+        // A delete the sink cancelled makes this an error too; `refused` tells which.
+        operation.PerformOperations()?;
+        Ok(operation.GetAnyOperationsAborted()?.as_bool())
+    }
+}
+
+/// Lets a delete go only when Windows is about to recycle it (`TSF_DELETE_RECYCLE_IF_POSSIBLE` in the
+/// item's flags); any other delete would be for good, and is cancelled before it starts.
+#[windows::core::implement(windows::Win32::UI::Shell::IFileOperationProgressSink)]
+struct OnlyToBin(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+#[allow(non_snake_case)]
+impl windows::Win32::UI::Shell::IFileOperationProgressSink_Impl for OnlyToBin_Impl {
+    fn PreDeleteItem(&self, dwflags: u32, _: Ref<IShellItem>) -> WinResult<()> {
+        use windows::Win32::UI::Shell::TSF_DELETE_RECYCLE_IF_POSSIBLE;
+        if dwflags & TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32 != 0 {
+            return Ok(());
+        }
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        Err(windows::Win32::Foundation::E_ABORT.into())
+    }
+    fn StartOperations(&self) -> WinResult<()> { Ok(()) }
+    fn FinishOperations(&self, _: HRESULT) -> WinResult<()> { Ok(()) }
+    fn PreRenameItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR) -> WinResult<()> { Ok(()) }
+    fn PostRenameItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR, _: HRESULT, _: Ref<IShellItem>) -> WinResult<()> { Ok(()) }
+    fn PreMoveItem(&self, _: u32, _: Ref<IShellItem>, _: Ref<IShellItem>, _: &PCWSTR) -> WinResult<()> { Ok(()) }
+    fn PostMoveItem(&self, _: u32, _: Ref<IShellItem>, _: Ref<IShellItem>, _: &PCWSTR, _: HRESULT, _: Ref<IShellItem>) -> WinResult<()> { Ok(()) }
+    fn PreCopyItem(&self, _: u32, _: Ref<IShellItem>, _: Ref<IShellItem>, _: &PCWSTR) -> WinResult<()> { Ok(()) }
+    fn PostCopyItem(&self, _: u32, _: Ref<IShellItem>, _: Ref<IShellItem>, _: &PCWSTR, _: HRESULT, _: Ref<IShellItem>) -> WinResult<()> { Ok(()) }
+    fn PostDeleteItem(&self, _: u32, _: Ref<IShellItem>, _: HRESULT, _: Ref<IShellItem>) -> WinResult<()> { Ok(()) }
+    fn PreNewItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR) -> WinResult<()> { Ok(()) }
+    fn PostNewItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR, _: &PCWSTR, _: u32, _: HRESULT, _: Ref<IShellItem>) -> WinResult<()> { Ok(()) }
+    fn UpdateProgress(&self, _: u32, _: u32) -> WinResult<()> { Ok(()) }
+    fn ResetTimer(&self) -> WinResult<()> { Ok(()) }
+    fn PauseTimer(&self) -> WinResult<()> { Ok(()) }
+    fn ResumeTimer(&self) -> WinResult<()> { Ok(()) }
 }
 
 /// A DWORD from the registry, or none.

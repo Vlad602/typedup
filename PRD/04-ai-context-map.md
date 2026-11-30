@@ -421,7 +421,7 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      ставят; State.queued — что отправлено и не взято)
     src/cleanup.rs                   «Delete old recordings»: при запуске и раз в час — .m4a из папок записей
                                      с именем «Meeting YYYY-MM-DD, HH.MM[ (n)]» (folders::recording_name —
-                                     им же называет recorder.rs) старше возраста и их .txt в Recycle Bin (SHFileOperationW, только если
+                                     им же называет recorder.rs) старше возраста и их .txt в Recycle Bin (IFileOperation + OnlyToBin: удаление не в корзину отменяется; только если
                                      корзина настоящего тома примет все файлы записи — checked, по
                                      GetFinalPathNameByHandleW, не по тексту пути); не во время записи, не
                                      queued/running, не восстановленные (Saved::trashed) (features §28)

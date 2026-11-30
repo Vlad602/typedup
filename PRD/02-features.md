@@ -1457,8 +1457,12 @@ older than 7 days to the Trash.» (Windows: «…to the Recycle Bin.»); есл�
   видео, расшифровка, аудио последним, по одному `FileManager.trashItem`; первый отказ останавливает, и
   запись остаётся в списке (из `recordings.json` уходит, только когда ушло всё, что было), в лог —
   «could not be (kept in the list)». Ручное удаление (`deleteFile`) — как было. Windows:
-  `SHFileOperationW` (`FO_DELETE` + `FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI`, без
-  окон и вопросов) и только после проверки, что Recycle Bin файл примет (`cleanup::checked`). Диск
+  `IFileOperation` (`FOFX_RECYCLEONDELETE | FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI`,
+  без окон и вопросов; COM в однопоточном апартаменте на время прохода) с наблюдателем `OnlyToBin`: его
+  `PreDeleteItem` отменяет (`E_ABORT`) каждое удаление, у которого нет флага
+  `TSF_DELETE_RECYCLE_IF_POSSIBLE`, то есть любое, что Windows сделала бы насовсем, по какой угодно
+  причине (общие настройки корзины, политика размера). Это гарантия; проверки ниже остаются, чтобы
+  такое даже не начиналось. И только после проверки, что Recycle Bin файл примет (`cleanup::checked`). Диск
   берётся не из текста пути, а настоящий: открывается сама запись, не то, куда ведёт ссылка
   (`FILE_FLAG_OPEN_REPARSE_POINT`); ссылка/точка повторной обработки или файл с несколькими именами
   (жёсткие ссылки) — отказ. `GetFinalPathNameByHandleW` даёт том (`VOLUME_NAME_GUID`; сетевой — отказ) и
@@ -1471,9 +1475,11 @@ older than 7 days to the Trash.» (Windows: «…to the Recycle Bin.»); есл�
   корзина не выключена политикой (`NoRecycleFiles`) и для диска (`BitBucket\Volume\{id}\NukeOnDelete`),
   файл меньше её размера (`MaxCapacity`; не задан — 5% диска, как у Windows по умолчанию). Иначе Windows
   с `FOF_NOCONFIRMATION` удалила бы файл насовсем молча — поэтому такой файл остаётся на месте, в лог —
-  причина. Сначала проверяются все файлы записи (`.txt` и `.m4a`), и только если прошли все, уходят
-  (`recycle_recording`): иначе запись потеряла бы одну расшифровку, её расшифровали бы снова, а очистка
-  снова отправила бы в корзину — по кругу. Сомнение — всегда отказ, никогда не удаление.
+  причина. Сначала проверяются все файлы записи (`.m4a` и `.txt`), и только если прошли все, уходят
+  (`recycle_recording`), причём звук первым: его ещё может не отпустить плеер, а запись без одной
+  расшифровки расшифровали бы снова, и очистка снова отправила бы её в корзину — по кругу. Оставшийся
+  после звука `.txt` безвреден: одну расшифровку очистка не выбирает никогда. Сомнение — всегда отказ,
+  никогда не удаление.
 - **Лог** каждого прохода — только числа: `old recordings (older than 7 days): 2 moved to the Trash`
   (Windows: `[cleanup] older than 7 days: 2 recording(s) moved to the Recycle Bin`), без имён.
 
