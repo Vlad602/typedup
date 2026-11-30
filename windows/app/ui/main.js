@@ -69,6 +69,12 @@ const button = (className, title, svg, onClick, label = title) => {
     return b;
 };
 
+// "Nov 27, 2026, 09:00 · 12 min 05 s", and how far its transcription is while it runs.
+const meta = (row) => `${when.format(new Date(row.started))} · ${length(row.seconds)}` +
+    (row.progress == null ? '' : ` · Transcribing: ${row.progress}%`);
+// The running row, for its percent (src/transcription.rs tells it without a new look at the list).
+let running = null;
+
 const list = async () => {
     const listing = await invoke('recordings');
     modelReady = listing.model_ready;
@@ -79,6 +85,7 @@ const list = async () => {
     const today = startOfDay(new Date());
     const groups = [];
     let shownDay = null;
+    running = null;
     for (const row of listing.rows) {
         const started = new Date(row.started), day = startOfDay(started);
         if (+day !== shownDay) {
@@ -88,8 +95,9 @@ const list = async () => {
         }
         const line = element('div', { className: 'recording-row' });
         const text = element('div', { className: 'recording-text' });
-        text.append(element('span', { className: 'recording-name', textContent: row.name, title: row.name }),
-            element('span', { className: 'recording-meta', textContent: `${when.format(started)} · ${length(row.seconds)}` }));
+        const info = element('span', { className: 'recording-meta', textContent: meta(row) });
+        text.append(element('span', { className: 'recording-name', textContent: row.name, title: row.name }), info);
+        if (row.transcript === 'running') running = { row, info };
         line.append(text, badge(row));
         groups[groups.length - 1].append(line);
     }
@@ -118,3 +126,8 @@ window.addEventListener('focus', refresh);
 // Listening first: a change between the two would otherwise be lost.
 listen('call-changed', (event) => draw(event.payload)).then(status);
 listen('recordings-changed', refresh).then(refresh);
+listen('transcription-progress', ({ payload }) => {
+    if (running?.row.path !== payload.path) return;
+    running.row.progress = payload.percent;
+    running.info.textContent = meta(running.row);
+});

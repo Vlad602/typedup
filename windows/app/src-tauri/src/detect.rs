@@ -5,8 +5,9 @@
 //! starts, goes quiet, comes back and ends.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -14,6 +15,7 @@ use crate::recorder::{self, Command};
 use crate::settings;
 use typedup_core::debounce::{CallDebouncer, Event, Source};
 use typedup_core::sources::{active_sources, AudioUse, Kind, ALL};
+use typedup_core::stopped::{clock, StoppedCall, AT_LAUNCH, BEAT};
 use windows::core::Interface;
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::Media::Audio::{
@@ -42,8 +44,8 @@ struct Call {
     source: Option<String>,
     quiet: bool,
     recording: bool,
-    /// Stopped by hand: not started again until this call ends (`userStoppedCurrentCall`).
-    // shortcut: forgotten when the app restarts; the Mac keeps it 15 min (`StoppedCall`) — add if asked.
+    /// Stopped by hand: not started again until this call ends (`userStoppedCurrentCall`); through a
+    /// restart of the app too (`keep_stopped`, `typedup_core::stopped`).
     stopped: bool,
     /// The recording could not start (the recorder said so).
     failed: bool,
@@ -175,6 +177,10 @@ pub fn start(app: &AppHandle) {
             Err(error) => return log::error!("[detect] off: {error}"),
         };
         let started = Instant::now();
+        let launched = unix_now();
+        // The call stopped by hand before this run, looked at once: when this run finds its first call.
+        let mut remembered = stopped_file(&app).and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| StoppedCall::from_text(&t));
+        let (mut kept, mut on_disk) = (None, true); // a file from before goes once its one look is done
         let mut debouncer = CallDebouncer::default();
         let mut failing = false;
         loop {
@@ -202,7 +208,22 @@ pub fn start(app: &AppHandle) {
             let before = debouncer.source_id().map(str::to_owned);
             for event in debouncer.poll(started.elapsed().as_secs_f64(), &active) {
                 let id = if event == Event::Ended { before.as_deref() } else { debouncer.source_id() };
-                changed(&app, &event, name(id));
+                let still = match &event {
+                    Event::Started { source_id } => remembered.take().filter(|r| r.is_still(source_id, launched, unix_now())),
+                    _ => None,
+                };
+                changed(&app, &event, name(id), still.as_ref());
+                if let Some(call) = still {
+                    kept = Some((call, None)); // written again now, with this run's "seen"
+                }
+            }
+            // No call found at the start: the remembered one is over. Until then its file stays, so a
+            // crash in those seconds does not lose it.
+            if remembered.is_some() && started.elapsed() > Duration::from_secs(AT_LAUNCH) {
+                remembered = None;
+            }
+            if remembered.is_none() {
+                keep_stopped(&app, &mut kept, &mut on_disk);
             }
             std::thread::sleep(POLL);
         }
@@ -214,13 +235,65 @@ pub fn name(id: Option<&str>) -> &'static str {
     ALL.iter().find(|s| Some(s.id) == id).map(|s| s.name).unwrap_or("a call")
 }
 
-fn changed(app: &AppHandle, event: &Event, who: &str) {
+fn changed(app: &AppHandle, event: &Event, who: &str, stopped_before: Option<&StoppedCall>) {
     log::info!("[detect] {event:?} ({who})");
+    if let Some(stopped) = stopped_before {
+        let offset = tauri_plugin_log::TimezoneStrategy::UseLocal.get_now().offset().whole_seconds() as i64;
+        log::info!("[detect] call in {who} stopped by hand at {}, not recorded after restart", clock(stopped.stopped, offset));
+        return update(app, |call| {
+            call.on(event, false);
+            call.stopped = true;
+            vec![]
+        });
+    }
     let auto_capture = settings::load(app).auto_capture;
     if !auto_capture && matches!(event, Event::Started { .. }) {
         log::info!("[detect] auto-capture is off — not recording");
     }
     update(app, |call| call.on(event, auto_capture));
+}
+
+/// %APPDATA%\app.typedup.windows\stopped-call.txt: the call stopped by hand, for the next run.
+fn stopped_file(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|dir| dir.join("stopped-call.txt"))
+}
+
+fn unix_now() -> u64 {
+    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+/// After each poll: while a call stopped by hand goes on, it is written down, again every `BEAT` s with
+/// when it was seen; with none, the file goes (once). `kept`: the call and when it was last written.
+fn keep_stopped(app: &AppHandle, kept: &mut Option<(StoppedCall, Option<Instant>)>, on_disk: &mut bool) {
+    let status = app.state::<Status>();
+    let source = {
+        let call = status.0.lock().unwrap();
+        call.source.clone().filter(|_| call.stopped)
+    };
+    let Some(path) = stopped_file(app) else { return };
+    let Some(source) = source else {
+        *kept = None;
+        if std::mem::take(on_disk) {
+            let _ = std::fs::remove_file(&path);
+        }
+        return;
+    };
+    let now = unix_now();
+    match kept {
+        Some((call, written)) if call.source == source => {
+            if written.is_some_and(|at| at.elapsed() < Duration::from_secs(BEAT)) {
+                return;
+            }
+            (call.seen, *written) = (now, Some(Instant::now()));
+        }
+        _ => *kept = Some((StoppedCall { source, stopped: now, seen: now }, Some(Instant::now()))),
+    }
+    let text = kept.as_ref().map(|(call, _)| call.to_text()).unwrap_or_default();
+    let written = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(&path, text));
+    match written {
+        Ok(()) => *on_disk = true,
+        Err(error) => log::warn!("[detect] the stopped call is not kept for a restart: {error}"),
+    }
 }
 
 /// A call is on (and so, as a rule, a recording): no update is put in then (the Mac's rule).

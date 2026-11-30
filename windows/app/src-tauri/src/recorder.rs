@@ -11,7 +11,8 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager};
-use typedup_core::timeline::{index_at, mix, Track};
+use typedup_core::level::MicLevel;
+use typedup_core::timeline::{index_at, Track};
 use windows::Win32::Media::MediaFoundation::{MFStartup, MFSTARTUP_NOSOCKET, MF_VERSION};
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
 
@@ -90,6 +91,7 @@ fn record(app: &AppHandle, commands: &Receiver<Command>, source: &str) -> Result
     log::info!("[record] started {name} ({source})");
 
     let (mut system, mut voice) = (Track::new(start), Track::new(start));
+    let mut level = MicLevel::default(); // the microphone in the mix only; tracks 2 and 3 stay raw
     let (mut taken, mut held, mut quiet) = (0i64, Vec::<[Vec<i16>; 3]>::new(), false);
     let (mut reopened, mut looked) = (Instant::now(), Instant::now());
     let result = (|| -> windows::core::Result<()> {
@@ -141,7 +143,7 @@ fn record(app: &AppHandle, commands: &Receiver<Command>, source: &str) -> Result
             if ready > 0 {
                 let (s, v) = (system.take(ready as usize), voice.take(ready as usize));
                 taken += ready;
-                let block = [mix(&v, &s), v, s];
+                let block = [level.mix(&v, &s), v, s];
                 if quiet {
                     held.push(block); // after a quiet call ends, dropped with the rest
                 } else {
@@ -168,6 +170,8 @@ fn record(app: &AppHandle, commands: &Receiver<Command>, source: &str) -> Result
         system.moves,
         voice.moves
     );
+    let (average, max) = level.summary();
+    log::info!("[record] {name}: the microphone in the mix: gain while speaking {average:+.1} dB on average, {max:+.1} dB at most");
     result.and(finished).map(|_| path).map_err(|e| format!("{name}: {e}"))
 }
 

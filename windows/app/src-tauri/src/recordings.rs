@@ -32,6 +32,8 @@ pub struct Row {
     seconds: f64,
     /// "done", "running", "queued", "failed" or "none" (left for "Transcribe").
     transcript: &'static str,
+    /// The running one's percent, once the worker has told it.
+    progress: Option<u8>,
 }
 
 /// Async: off the window's thread, as it opens every recording.
@@ -68,7 +70,9 @@ pub async fn recordings(app: AppHandle) -> Listing {
                 } else {
                     "none"
                 };
+                let progress = if transcript == "running" { state.progress } else { None };
                 Some(Row {
+                    progress,
                     name: path.file_stem()?.to_string_lossy().into_owned(),
                     path: path.to_string_lossy().into_owned(),
                     started,

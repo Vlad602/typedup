@@ -145,7 +145,7 @@ pub fn settings(app: AppHandle) -> View {
         version: app.package_info().version.to_string(),
         open_at_login: app.autolaunch().is_enabled().unwrap_or(false),
         update_automatically: updates.automatic(),
-        update: updates.line(!crate::detect::in_call(&app)),
+        update: updates.line(crate::updates::waits_for(&app)),
         recordings_folder: crate::recorder::folder(&app).map(|f| f.display().to_string()).unwrap_or_default(),
         own_folder: saved.recordings_folder.is_some(),
         speech_model: crate::models::line(crate::transcription::with_state(&app, |s| s.model)),
