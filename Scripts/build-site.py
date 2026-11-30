@@ -91,12 +91,14 @@ def check_against_code(settings, facts):
     if f'https://{settings["domain"]}/buy' != facts["buy_page"]:
         problems.append(f'Buy: the app opens {facts["buy_page"]}, the site is {settings["domain"]}')
     host = re.match(r"https://[^/]+/", facts["release_list"]).group(0)
-    if settings["download_url"] != host + facts["stable_download"]:
-        problems.append(f'the download: site.json has {settings["download_url"]}, releases are put at {host + facts["stable_download"]}')
-    if settings["windows_download_url"] != host + "windows/" + facts["windows_download"]:
-        problems.append(f'Windows: site.json has {settings["windows_download_url"]}, releases are put at {host}windows/{facts["windows_download"]}')
-    if settings["windows_arm64_download_url"] != host + "windows/" + facts["windows_arm64_download"]:
-        problems.append(f'Windows Arm64: site.json has {settings["windows_arm64_download_url"]}, releases are put at {host}windows/{facts["windows_arm64_download"]}')
+    # Downloads from the page's own host (root-relative): a network that blocks *.pages.dev still gets them
+    # from the custom domain. The files are the same deployment under every host.
+    if settings["download_url"] != "/" + facts["stable_download"]:
+        problems.append(f'the download: site.json has {settings["download_url"]}, releases are put at /{facts["stable_download"]}')
+    if settings["windows_download_url"] != "/windows/" + facts["windows_download"]:
+        problems.append(f'Windows: site.json has {settings["windows_download_url"]}, releases are put at /windows/{facts["windows_download"]}')
+    if settings["windows_arm64_download_url"] != "/windows/" + facts["windows_arm64_download"]:
+        problems.append(f'Windows Arm64: site.json has {settings["windows_arm64_download_url"]}, releases are put at /windows/{facts["windows_arm64_download"]}')
     if settings["min_macos"] != facts["min_macos"]:
         problems.append(f'macOS: site.json says {settings["min_macos"]}, the app needs {facts["min_macos"]}')
     if problems:
@@ -214,13 +216,15 @@ def main():
     # Every link between the pages leads somewhere — and every picture is there, the dark-theme
     # ones named in `srcset` included.
     broken = []
+    # The downloads are not part of the site: Scripts/publish.sh puts them up beside it, from dist/site.
+    downloads = {settings["download_url"], settings["windows_download_url"], settings["windows_arm64_download_url"]}
     for built in out.rglob("*.html"):
         html = built.read_text()
         links = re.findall(r'(?:href|src)="([^"#]+)(?:#[^"]*)?"', html)
         for srcset in re.findall(r'srcset="([^"]+)"', html):
             links += [part.strip().split()[0] for part in srcset.split(",") if part.strip()]
         for link in links:
-            if re.match(r"(https?:|mailto:)", link):
+            if re.match(r"(https?:|mailto:)", link) or link in downloads:
                 continue
             target = (out / link.lstrip("/")).resolve() if link.startswith("/") else (built.parent / link).resolve()
             if target.is_dir():
