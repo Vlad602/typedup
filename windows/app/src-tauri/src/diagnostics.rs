@@ -100,7 +100,7 @@ fn text(app: &AppHandle) -> String {
         Model::Missing => "not downloaded (tried again in a while)".to_string(),
         Model::Ready => "ready".to_string(),
     };
-    let line = app.state::<updates::Updates>().line(true);
+    let line = app.state::<updates::Updates>().line(None);
     section(&mut out, "Now", &[
         ("In a call", yes(detect::in_call(app))),
         ("Speech model", model),
