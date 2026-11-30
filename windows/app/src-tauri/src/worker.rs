@@ -276,6 +276,7 @@ fn transcribe_file(model: &Path, audio: &Path) -> Result<String, String> {
         std::thread::available_parallelism().map_or(0, |n| n.get()),
         crate::diagnostics::cpu_features()
     );
+    eprintln!("memory: {}", crate::diagnostics::memory());
     eprintln!(
         "model: {}, {} MB",
         model.file_name().unwrap_or_default().to_string_lossy(),
@@ -425,6 +426,7 @@ fn recognize(
     );
     let taken = started.elapsed().as_secs_f64();
     eprintln!("{name} side: {seconds:.0} s of audio in {taken:.0} s, {:.2}× realtime", seconds / taken.max(0.001));
+    eprintln!("{name} side: worker {}", crate::diagnostics::own_memory());
     Ok((words, used))
 }
 

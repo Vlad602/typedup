@@ -422,8 +422,11 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      в лог — раз в 10 %: `[transcribe] 40% (call side 22%) after 512 s`.
                                      Почему медленно — в логе каждого прогона: `audio: room … s, call … s`,
                                      `machine: <процессор>; N core(s), M logical; AVX2/FMA/AVX-512; T
-                                     thread(s)`, `model: <файл>, … MB`, `whisper.cpp: <system info сборки>`,
-                                     в конце стороны `<side> side: A s of audio in B s, 0.64× realtime`
+                                     thread(s)`, `memory: 16.0 GB total, 2.1 GB available`, `model: <файл>,
+                                     … MB`, `whisper.cpp: <system info сборки>`, в конце стороны `<side>
+                                     side: A s of audio in B s, 0.64× realtime` и `<side> side: worker peak
+                                     1.4 GB, 812k page faults` (GetProcessMemoryInfo; Diagnostics → Memory —
+                                     то же «total, available»)
     src/models.rs                    модель речи (= ModelSetup): whisper.cpp large-v3-turbo q5_0, при запуске,
                                      с закреплённой ревизии; сохраняется только при совпадении SHA-256; нет
                                      сети — снова через 10 мин или по «Retry» в строке над списком; `line` —
