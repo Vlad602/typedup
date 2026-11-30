@@ -1458,12 +1458,18 @@ older than 7 days to the Trash.» (Windows: «…to the Recycle Bin.»); есл�
   запись остаётся в списке (из `recordings.json` уходит, только когда ушло всё, что было), в лог —
   «could not be (kept in the list)». Ручное удаление (`deleteFile`) — как было. Windows:
   `SHFileOperationW` (`FO_DELETE` + `FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI`, без
-  окон и вопросов) и только после проверки, что Recycle Bin диска файл примет (`cleanup::bin_takes`):
+  окон и вопросов) и только после проверки, что Recycle Bin файл примет (`cleanup::checked`). Диск
+  берётся не из текста пути, а настоящий: файл открывается, `GetFinalPathNameByHandleW` даёт его том
+  (`VOLUME_NAME_GUID`; сетевой — отказ) и путь по букве диска (`VOLUME_NAME_DOS`), буква тома —
+  `GetVolumePathNamesForVolumeNameW` (нет буквы, том в папке — отказ); переход по junction, ссылке или
+  `subst` так приводит к тому, где файл лежит на самом деле, и в корзину он уходит по этому пути. Дальше:
   диск `DRIVE_FIXED` (у сетевого и съёмного корзины нет), `SHQueryRecycleBinW` по корню диска отвечает,
   корзина не выключена политикой (`NoRecycleFiles`) и для диска (`BitBucket\Volume\{id}\NukeOnDelete`),
   файл меньше её размера (`MaxCapacity`; не задан — 5% диска, как у Windows по умолчанию). Иначе Windows
   с `FOF_NOCONFIRMATION` удалила бы файл насовсем молча — поэтому такой файл остаётся на месте, в лог —
-  причина. Сначала `.txt`, потом `.m4a`: отказ оставляет запись со звуком в списке.
+  причина. Сначала проверяются все файлы записи (`.txt` и `.m4a`), и только если прошли все, уходят
+  (`recycle_recording`): иначе запись потеряла бы одну расшифровку, её расшифровали бы снова, а очистка
+  снова отправила бы в корзину — по кругу. Сомнение — всегда отказ, никогда не удаление.
 - **Лог** каждого прохода — только числа: `old recordings (older than 7 days): 2 moved to the Trash`
   (Windows: `[cleanup] older than 7 days: 2 recording(s) moved to the Recycle Bin`), без имён.
 

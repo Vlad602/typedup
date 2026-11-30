@@ -61,11 +61,18 @@ fn path(app: &AppHandle) -> tauri::Result<std::path::PathBuf> {
 
 /// What was saved, or the defaults (first launch, or a file that does not read).
 pub fn load(app: &AppHandle) -> Saved {
-    path(app)
-        .ok()
-        .and_then(|p| std::fs::read(p).ok())
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+    read(app).unwrap_or_default()
+}
+
+/// What was saved; the defaults only when there is no file yet. A file that is there but does not read
+/// (held a moment by an antivirus, say) is an error, not the defaults.
+fn read(app: &AppHandle) -> Result<Saved, String> {
+    let p = path(app).map_err(|e| e.to_string())?;
+    match std::fs::read(p) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Saved::default()),
+        Err(e) => Err(e.to_string()),
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| e.to_string()),
+    }
 }
 
 /// Changes the settings: load, change, save under one lock, so the recorder's thread and the window
@@ -73,7 +80,15 @@ pub fn load(app: &AppHandle) -> Saved {
 pub fn update(app: &AppHandle, change: impl FnOnce(&mut Saved)) -> Result<(), String> {
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _held = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut saved = load(app);
+    // A file that does not read is never written over with the defaults (the folder, the folders before
+    // and what the cleanup trashed would be lost): tried once more, then the change is refused.
+    let mut saved = read(app).or_else(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        read(app)
+    }).map_err(|e| {
+        log::error!("[settings] not changed: settings.json is there but does not read ({e})");
+        format!("the settings did not read: {e}")
+    })?;
     change(&mut saved);
     save(app, &saved)
 }
