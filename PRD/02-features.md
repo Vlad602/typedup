@@ -1459,10 +1459,14 @@ older than 7 days to the Trash.» (Windows: «…to the Recycle Bin.»); есл�
   «could not be (kept in the list)». Ручное удаление (`deleteFile`) — как было. Windows:
   `SHFileOperationW` (`FO_DELETE` + `FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI`, без
   окон и вопросов) и только после проверки, что Recycle Bin файл примет (`cleanup::checked`). Диск
-  берётся не из текста пути, а настоящий: файл открывается, `GetFinalPathNameByHandleW` даёт его том
-  (`VOLUME_NAME_GUID`; сетевой — отказ) и путь по букве диска (`VOLUME_NAME_DOS`), буква тома —
-  `GetVolumePathNamesForVolumeNameW` (нет буквы, том в папке — отказ); переход по junction, ссылке или
-  `subst` так приводит к тому, где файл лежит на самом деле, и в корзину он уходит по этому пути. Дальше:
+  берётся не из текста пути, а настоящий: открывается сама запись, не то, куда ведёт ссылка
+  (`FILE_FLAG_OPEN_REPARSE_POINT`); ссылка/точка повторной обработки или файл с несколькими именами
+  (жёсткие ссылки) — отказ. `GetFinalPathNameByHandleW` даёт том (`VOLUME_NAME_GUID`; сетевой — отказ) и
+  путь по букве диска (`VOLUME_NAME_DOS`), буква тома — `GetVolumePathNamesForVolumeNameW` (нет буквы, том
+  в папке — отказ). Этот путь обязан совпасть с тем, по которому запись нашлась в списке
+  (`typedup_core::folders::same_place`: та же папка без учёта регистра и то же имя), — иначе между ними
+  junction или `subst`, и запись остаётся. В корзину уходит путь из списка, никогда не найденная по ссылке
+  цель. Дальше:
   диск `DRIVE_FIXED` (у сетевого и съёмного корзины нет), `SHQueryRecycleBinW` по корню диска отвечает,
   корзина не выключена политикой (`NoRecycleFiles`) и для диска (`BitBucket\Volume\{id}\NukeOnDelete`),
   файл меньше её размера (`MaxCapacity`; не задан — 5% диска, как у Windows по умолчанию). Иначе Windows

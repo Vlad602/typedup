@@ -113,10 +113,10 @@ fn recycle_recording(audio: &Path) -> Result<(), &'static str> {
     files.iter().try_for_each(recycle)
 }
 
-/// A file the Recycle Bin of its real volume will take: `real` is where it actually is (through a
-/// junction, a link or a `subst` drive), on a drive with a letter; the bin is asked about that drive.
+/// A listed file the Recycle Bin of its real volume will take: the file itself (not a link, one name
+/// only), where Windows says it is (`folders::same_place`), on a drive with a letter whose bin is asked.
 struct Checked {
-    real: PathBuf,
+    path: PathBuf,
 }
 
 /// Where the file really is and whether that volume's Recycle Bin works and has room for it. Asked to
@@ -127,8 +127,9 @@ fn checked(path: &Path) -> Result<Checked, &'static str> {
     use std::os::windows::fs::OpenOptionsExt;
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Storage::FileSystem::{
-        GetDiskFreeSpaceExW, GetDriveTypeW, GetFinalPathNameByHandleW, GetVolumePathNamesForVolumeNameW, VOLUME_NAME_DOS,
-        VOLUME_NAME_GUID,
+        GetDiskFreeSpaceExW, GetDriveTypeW, GetFileInformationByHandle, GetFinalPathNameByHandleW,
+        GetVolumePathNamesForVolumeNameW, BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT,
+        FILE_FLAG_OPEN_REPARSE_POINT, VOLUME_NAME_DOS, VOLUME_NAME_GUID,
     };
     use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
     use windows_sys::Win32::UI::Shell::{SHQueryRecycleBinW, SHQUERYRBINFO};
@@ -137,11 +138,23 @@ fn checked(path: &Path) -> Result<Checked, &'static str> {
     const SHARE_ALL: u32 = 0x1 | 0x2 | 0x4; // read, write, delete: nobody else is kept out meanwhile
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
 
+    // The entry itself, not where a link would lead: a link named like a recording never moves its target.
     let file = std::fs::OpenOptions::new()
         .access_mode(FILE_READ_ATTRIBUTES)
         .share_mode(SHARE_ALL)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
         .open(path)
         .map_err(|_| "the file did not open")?;
+    let mut about: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle() as _, &mut about) } == 0 {
+        return Err("the file did not open");
+    }
+    if about.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return Err("a link, not a recording");
+    }
+    if about.nNumberOfLinks > 1 {
+        return Err("the file has other names too");
+    }
     let final_path = |flags| {
         let mut buf = vec![0u16; 2048];
         let n = unsafe { GetFinalPathNameByHandleW(file.as_raw_handle() as _, buf.as_mut_ptr(), buf.len() as u32, flags) } as usize;
@@ -167,6 +180,11 @@ fn checked(path: &Path) -> Result<Checked, &'static str> {
     let real = final_path(VOLUME_NAME_DOS).and_then(|p| p.strip_prefix(r"\\?\").map(str::to_string)).ok_or("the file's path is unknown")?;
     if !real.to_ascii_lowercase().starts_with(&root.to_ascii_lowercase()) {
         return Err("the file is on another drive than its volume says");
+    }
+    // Where Windows says it is must be where it was listed (no junction or `subst` between): the
+    // listed path is moved, so its drive is the one checked below.
+    if !typedup_core::folders::same_place(path, Path::new(&real)) {
+        return Err("the file is not where it was listed");
     }
     let size = file.metadata().map_err(|_| "the file did not open")?.len();
     drop(file);
@@ -195,25 +213,25 @@ fn checked(path: &Path) -> Result<Checked, &'static str> {
         ok.then_some(total / 20)
     });
     match max {
-        Some(max) if size < max => Ok(Checked { real: PathBuf::from(real) }),
+        Some(max) if size < max => Ok(Checked { path: path.to_path_buf() }),
         _ => Err("the file may not fit the Recycle Bin"),
     }
 }
 
-/// Into the Recycle Bin by its real path; true only when it is gone from there.
+/// Into the Recycle Bin by the path it was listed and checked by; done only when it is gone from there.
 fn recycle(file: &Checked) -> Result<(), &'static str> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::UI::Shell::{
         SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE, SHFILEOPSTRUCTW,
     };
     // A list of paths, each ending in a zero, the list in another.
-    let from: Vec<u16> = file.real.as_os_str().encode_wide().chain([0, 0]).collect();
+    let from: Vec<u16> = file.path.as_os_str().encode_wide().chain([0, 0]).collect();
     let mut operation: SHFILEOPSTRUCTW = unsafe { std::mem::zeroed() };
     operation.wFunc = FO_DELETE;
     operation.pFrom = from.as_ptr();
     operation.fFlags = (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT) as u16;
     let result = unsafe { SHFileOperationW(&mut operation) };
-    if result == 0 && operation.fAnyOperationsAborted == 0 && std::fs::symlink_metadata(&file.real).is_err() {
+    if result == 0 && operation.fAnyOperationsAborted == 0 && std::fs::symlink_metadata(&file.path).is_err() {
         Ok(())
     } else {
         Err("Windows did not move it")

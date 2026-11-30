@@ -42,6 +42,17 @@ fn is_m4a(path: &Path) -> bool {
     path.extension().is_some_and(|e| e == "m4a")
 }
 
+/// The file Windows says a listed recording really is (`resolved`, its final path, "\\?\" taken off)
+/// is the listed one: same folder (`same` rules) and same name. Not so through a link, a junction or a
+/// `subst` drive: the cleanup then leaves it alone, and it never moves a file it did not list.
+pub fn same_place(listed: &Path, resolved: &Path) -> bool {
+    let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().to_lowercase());
+    match (listed.parent(), resolved.parent()) {
+        (Some(a), Some(b)) => same(a, b) && name(listed).is_some() && name(listed) == name(resolved),
+        _ => false,
+    }
+}
+
 /// The name a new recording gets, without ".m4a" (the Mac's): the local time it starts, "Meeting
 /// 2026-11-27, 14.30"; another one in the same minute, "Meeting 2026-11-27, 14.30 (2)" (`copy` 2, 3…).
 /// The one definition: `recorder.rs` names files by it, `app_named` knows them by it.
@@ -98,6 +109,19 @@ mod tests {
         found.sort();
         std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(found, [new.join("c.m4a"), old.join("a.m4a")]);
+    }
+
+    #[test]
+    fn the_file_windows_resolves_must_be_the_listed_one() {
+        let p = Path::new;
+        assert!(same_place(p("/Calls/Meeting 2026-11-27, 14.30.m4a"), p("/calls/meeting 2026-11-27, 14.30.M4A")));
+        assert!(same_place(p("/Calls/a.m4a"), p("/Calls/./a.m4a")));
+        // A link or junction leading elsewhere, another name, a parent that is not the folder.
+        assert!(!same_place(p("/Calls/a.m4a"), p("/Other/a.m4a")));
+        assert!(!same_place(p("/Calls/a.m4a"), p("/Calls/Inside/a.m4a")));
+        assert!(!same_place(p("/Calls/a.m4a"), p("/Calls/b.m4a")));
+        assert!(!same_place(p("/Calls/a.m4a"), p("/Calls/a.m4a/x")));
+        assert!(!same_place(p("/"), p("/")));
     }
 
     #[test]
