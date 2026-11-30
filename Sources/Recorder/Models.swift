@@ -39,8 +39,10 @@ struct Recording: Identifiable, Codable, Hashable {
     /// Optional with a default so legacy manifests without this key still decode.
     var folderPath: String?
 
-    /// Made while "Transcribe automatically" was off: transcribed only when asked ("Transcribe" in
-    /// its row), not by the launch's backfill once the switch is back on. Nil in older manifests.
+    /// True: made while "Transcribe automatically" was off, waits for "Transcribe" in its row (the
+    /// launch's backfill passes it over, the switch on or off). False: "Transcribe" was clicked, so
+    /// the backfill takes it even with the switch off (a quit before its turn loses nothing).
+    /// Nil (older manifests, made with the switch on): follows the switch.
     var transcribeWhenAsked: Bool?
 
     init(id: UUID = UUID(), name: String, fileName: String, startedAt: Date,

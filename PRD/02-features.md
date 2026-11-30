@@ -1419,8 +1419,11 @@ while.»
   `transcription::left_over`) при выключенном ничего не ставит.
 - Запись, сделанная при выключенном, ждёт Transcribe и после того, как выключатель снова включили: её
   не подхватит и проверка при запуске. Мак помнит это в записи (`Recording.transcribeWhenAsked` в
-  `recordings.json`), Windows — списком путей в `settings.json` (`transcribe_when_asked`; пути
-  исчезнувших файлов выбрасываются при следующем добавлении).
+  `recordings.json`), Windows — списком путей в `settings.json` (`transcribe_when_asked`; путь
+  выбрасывается, когда файла нет, а папка на месте; запись на отключённом диске остаётся в списке).
+- Клик **Transcribe** / **Retry** запоминается (Мак — `transcribeWhenAsked = false`, Windows —
+  `transcribe_requested`): закрыли приложение до её очереди — при следующем запуске она встанет в очередь
+  и при выключенном выключателе. На Windows готовые и исчезнувшие выбрасываются из списка при запуске.
 - Модели живут только в процессе расшифровки, как и раньше (инвариант 22): выключатель лишь решает,
   ставить ли запись в очередь.
 
@@ -1444,17 +1447,28 @@ older than 7 days to the Trash.» (Windows: «…to the Recycle Bin.»); есл�
   записи и для очистки, `app_named` — проверка), и `.txt` рядом с таким файлом. «Interview.m4a»,
   «Meeting with Anna.m4a» или `.txt` без своего `.m4a` в выбранной человеком папке не удаляются никогда
   (список их может показывать). Больше ничего в папке пользователя.
-- **Куда:** только в Корзину / Recycle Bin, никогда не насовсем. Мак: `FileManager.trashItem`; не ушло
-  аудио — запись остаётся в списке, её расшифровка и видео не трогаются. Windows: `SHFileOperationW`
-  (`FO_DELETE` + `FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING`),
-  и только с локального диска (`GetDriveTypeW` = `DRIVE_FIXED`): у сетевого и съёмного Recycle Bin нет,
-  там «с отменой» значило бы удалить насовсем; а если у диска Recycle Bin выключен, Windows спросит, а не
-  удалит молча.
+- **Только то, что есть сейчас:** на Маке запись, чьего аудио сейчас нет (папка на отключённом диске),
+  пропускается и остаётся в `recordings.json`, а не выпадает из списка.
+- **Вернули из Корзины — не удаляется снова.** Файл после восстановления сохраняет старое время и ушёл бы
+  через час снова; поэтому очистка помнит, что она отправила в Корзину (путь и размер; Мак —
+  `OldRecordings.Trashed` в настройках, ключ `deleteOldRecordingsTrashed`; Windows — `trashed` в
+  `settings.json`), 120 дней, и такой файл больше не трогает.
+- **Куда:** только в Корзину / Recycle Bin, никогда не насовсем. Мак: `RecordingsStore.trashAll` —
+  видео, расшифровка, аудио последним, по одному `FileManager.trashItem`; первый отказ останавливает, и
+  запись остаётся в списке (из `recordings.json` уходит, только когда ушло всё, что было), в лог —
+  «could not be (kept in the list)». Ручное удаление (`deleteFile`) — как было. Windows:
+  `SHFileOperationW` (`FO_DELETE` + `FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI`, без
+  окон и вопросов) и только после проверки, что Recycle Bin диска файл примет (`cleanup::bin_takes`):
+  диск `DRIVE_FIXED` (у сетевого и съёмного корзины нет), `SHQueryRecycleBinW` по корню диска отвечает,
+  корзина не выключена политикой (`NoRecycleFiles`) и для диска (`BitBucket\Volume\{id}\NukeOnDelete`),
+  файл меньше её размера (`MaxCapacity`; не задан — 5% диска, как у Windows по умолчанию). Иначе Windows
+  с `FOF_NOCONFIRMATION` удалила бы файл насовсем молча — поэтому такой файл остаётся на месте, в лог —
+  причина. Сначала `.txt`, потом `.m4a`: отказ оставляет запись со звуком в списке.
 - **Лог** каждого прохода — только числа: `old recordings (older than 7 days): 2 moved to the Trash`
   (Windows: `[cleanup] older than 7 days: 2 recording(s) moved to the Recycle Bin`), без имён.
 
 **Где:** Мак — `AppState` (`autoTranscribe`, `deleteOldAfterDays`, `oldRecordingsDue`,
-`cleanUpOldRecordings`), `RecordingsStore.deleteFile`, `SettingsView.TranscriptOptionsRows`,
+`cleanUpOldRecordings`, `transcribe`), `RecordingsStore.trashAll`, `SettingsView.TranscriptOptionsRows`,
 `RecordingsListView` (`TranscriptBadge`, меню «⋯»), `RecorderLogic/OldRecordings.swift`; Windows —
-`settings.rs`, `transcription.rs` (`queued`, `enqueue`), `recordings.rs` (состояние `none`),
+`settings.rs` (`update` — единственная запись файла, под замком), `transcription.rs` (`queued`, `enqueue`, `left_over`), `recordings.rs` (состояние `none`),
 `cleanup.rs`, `core/src/cleanup.rs`, `ui/settings.html|js`, `ui/main.js`.

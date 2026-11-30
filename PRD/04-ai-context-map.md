@@ -408,8 +408,9 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      ставят; State.queued — что отправлено и не взято)
     src/cleanup.rs                   «Delete old recordings»: при запуске и раз в час — .m4a из папок записей
                                      с именем «Meeting YYYY-MM-DD, HH.MM[ (n)]» (folders::recording_name —
-                                     им же называет recorder.rs) старше возраста и их .txt в Recycle Bin (SHFileOperationW, только диск
-                                     DRIVE_FIXED); не во время записи, не queued/running (features §28)
+                                     им же называет recorder.rs) старше возраста и их .txt в Recycle Bin (SHFileOperationW, только если
+                                     корзина диска примет файл — bin_takes); не во время записи, не
+                                     queued/running, не восстановленные (Saved::trashed) (features §28)
     src/recordings.rs                список записей главного окна (= «Recent recordings»): папки записей и
                                      есть список (без recordings.json; recorder::folders — что в ходу, по
                                      умолчанию, выбранная и прежние), новые сверху, длина, статус .txt,
@@ -423,7 +424,8 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      с закреплённой ревизии; сохраняется только при совпадении SHA-256; нет
                                      сети — снова через 10 мин или по «Retry» в строке над списком; `line` —
                                      строка модели в Settings (слова Мака, `SpeechModelRow.line`), с тестом
-    src/settings.rs                  окно настроек, его команды, settings.json (что хранится между запусками:
+    src/settings.rs                  окно настроек, его команды, settings.json (пишется только через update —
+                                     загрузить, поменять, сохранить под одним замком; что хранится между запусками:
                                      обновлять самому, автозахват, папка записей, past_folders — прежние
                                      выбранные, их записи остаются в списке); папка — IFileOpenDialog
 
@@ -1413,7 +1415,8 @@ tail -50 ~/Library/Logs/"Typed Up"/typedup.log
 - Не менять то, что приложение отправляет в сеть, не поправив текст о конфиденциальности: там обещано,
   что обращений три и что новое будет сначала написано на этой странице.
 - Не удалять записи насовсем и не расширять «Delete old recordings» за свои записи (features §28): только
-  Корзина / Recycle Bin (на Windows — только с диска `DRIVE_FIXED`), только записи из `recordings.json` /
+  Корзина / Recycle Bin (на Windows — только когда корзина диска файл примет, `cleanup::bin_takes`; не
+  возвращать `FOF_WANTNUKEWARNING`: из фонового потока это вопрос каждый час или удаление насовсем), только записи из `recordings.json` /
   `.m4a` в папках записей с именем приложения (`folders::app_named`) и их `.txt`; имя новой записи на
   Windows — только через `folders::recording_name`, иначе очистка перестанет её узнавать; не трогать идущую, удержанную, расшифровываемую и ждущую в очереди.
   Не запускать очистку в пробном запуске (`SelfTest.isRunning`): он работает с настоящим списком.

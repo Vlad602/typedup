@@ -334,7 +334,7 @@ private struct RecordingRow: View {
         Button { app.revealTranscript(recording) } label: { Label("Show text", systemImage: "text.bubble") }
             .disabled(!transcriptReady)
         if app.transcriptStatus(for: recording) == .none {
-            Button { app.retryTranscript(recording) } label: { Label("Transcribe", systemImage: "plus.bubble") }
+            Button { app.transcribe(recording) } label: { Label("Transcribe", systemImage: "plus.bubble") }
         }
         Divider()
         Button(role: .destructive) { startPendingDelete() } label: { Label("Delete", systemImage: "trash") }
@@ -442,7 +442,7 @@ private struct TranscriptBadge: View {
         case .none:
             // Not transcribed and not queued ("Transcribe automatically" off): a click queues it.
             Button {
-                app.retryTranscript(recording)
+                app.transcribe(recording)
             } label: {
                 Image(systemName: "plus.bubble")
                     .foregroundStyle(.secondary)
@@ -472,7 +472,7 @@ private struct TranscriptBadge: View {
             .accessibilityLabel("Open transcription")
         case .failed:
             Button {
-                app.retryTranscript(recording)
+                app.transcribe(recording)
             } label: {
                 Image(systemName: "exclamationmark.triangle")
                     .foregroundStyle(.orange)

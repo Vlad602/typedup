@@ -40,5 +40,15 @@ check(OldRecordings.due(list, days: 7, now: now, keep: ["ten", "forty"]) == ["se
       "kept ones (being transcribed, playing) are left")
 check(OldRecordings.due([(id: String, startedAt: Date)](), days: 7, now: now).isEmpty, "empty list")
 
+// What the cleanup trashed before: known by path and size, forgotten after 120 days.
+let trashed = [
+    OldRecordings.Trashed(path: "/r/a.m4a", size: 100, at: ago(10)),
+    OldRecordings.Trashed(path: "/r/b.m4a", size: 200, at: ago(121)),
+]
+check(OldRecordings.wasTrashed(path: "/r/a.m4a", size: 100, in: trashed), "put back from the Trash: known")
+check(!OldRecordings.wasTrashed(path: "/r/a.m4a", size: 101, in: trashed), "same path, other size: another file")
+check(!OldRecordings.wasTrashed(path: "/r/c.m4a", size: 100, in: trashed), "other path")
+check(OldRecordings.pruned(trashed, now: now) == [trashed[0]], "older than 120 days forgotten")
+
 print(failures == 0 ? "PASS: cleanup-test" : "\(failures) failure(s)")
 exit(failures == 0 ? 0 : 1)

@@ -10,7 +10,7 @@ use tauri::{AppHandle, Emitter};
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
 
 use crate::audio::{self, Stream};
-use crate::settings::{load, save, Saved};
+use crate::settings::{load, update};
 
 #[derive(Serialize)]
 pub struct Device {
@@ -49,7 +49,7 @@ pub async fn microphones(app: AppHandle) -> Result<Microphones, String> {
 #[tauri::command]
 pub fn set_microphone(app: AppHandle, id: Option<String>) -> Result<(), String> {
     log::info!("[settings] microphone: {}", if id.is_some() { "a chosen device" } else { "system default" });
-    save(&app, &Saved { microphone: id, ..load(&app) })
+    update(&app, |s| s.microphone = id)
 }
 
 /// The test going on; a new number stops the one before.

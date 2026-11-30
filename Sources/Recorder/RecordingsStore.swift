@@ -240,20 +240,29 @@ final class RecordingsStore {
     }
 
     /// Move to Trash (recoverable) rather than deleting permanently. The transcript
-    /// and video (if any) are trashed alongside the audio. False: the audio did not go (no Trash
-    /// on that volume, say); it stays where it was, never removed for good.
-    @discardableResult
-    func deleteFile(for recording: Recording) -> Bool {
-        let audio = fileURL(for: recording)
-        let moved = (try? FileManager.default.trashItem(at: audio, resultingItemURL: nil)) != nil
-            || !FileManager.default.fileExists(atPath: audio.path)
-        guard moved else { return false }
+    /// and video (if any) are trashed alongside the audio.
+    func deleteFile(for recording: Recording) {
+        try? FileManager.default.trashItem(at: fileURL(for: recording), resultingItemURL: nil)
         let transcript = transcriptURL(for: recording)
         if FileManager.default.fileExists(atPath: transcript.path) {
             try? FileManager.default.trashItem(at: transcript, resultingItemURL: nil)
         }
         if let video = videoURL(for: recording), FileManager.default.fileExists(atPath: video.path) {
             try? FileManager.default.trashItem(at: video, resultingItemURL: nil)
+        }
+    }
+
+    /// "Delete old recordings": every file of the recording that exists (video, transcript, audio
+    /// last) to the Trash, stopping at the first that does not go. True only when all of them went;
+    /// false leaves the entry in the list (`AppState.cleanUpOldRecordings`) — the audio last, so a
+    /// stop leaves the recording playable. All lie in one folder (invariant 9): a volume without a
+    /// Trash refuses the first, and nothing moves.
+    func trashAll(for recording: Recording) -> Bool {
+        let files = [videoURL(for: recording), transcriptURL(for: recording), fileURL(for: recording)]
+            .compactMap { $0 }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+        for file in files {
+            guard (try? FileManager.default.trashItem(at: file, resultingItemURL: nil)) != nil else { return false }
         }
         return true
     }

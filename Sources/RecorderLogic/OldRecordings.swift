@@ -18,4 +18,26 @@ public enum OldRecordings {
             .sorted { $0.startedAt < $1.startedAt }
             .map(\.id)
     }
+
+    /// A file the cleanup moved to the Trash: put back from there, it keeps its old start and would
+    /// go again within the hour. Known by path and size; forgotten after `rememberDays`.
+    public struct Trashed: Codable, Equatable, Sendable {
+        public let path: String
+        public let size: Int64
+        public let at: Date
+        public init(path: String, size: Int64, at: Date) { self.path = path; self.size = size; self.at = at }
+    }
+
+    public static let rememberDays = 120
+
+    /// The list without what is older than `rememberDays`.
+    public static func pruned(_ trashed: [Trashed], now: Date) -> [Trashed] {
+        let cutoff = now.addingTimeInterval(-Double(rememberDays) * 86_400)
+        return trashed.filter { $0.at >= cutoff }
+    }
+
+    /// This file went to the Trash by the cleanup before (and was put back since).
+    public static func wasTrashed(path: String, size: Int64, in trashed: [Trashed]) -> Bool {
+        trashed.contains { $0.path == path && $0.size == size }
+    }
 }

@@ -28,8 +28,14 @@ pub struct Saved {
     /// Finished while `auto_transcribe` was off: not queued by the start's scan once it is back on, only
     /// by "Transcribe" (the Mac's `Recording.transcribeWhenAsked`). Gone files are dropped as it grows.
     pub transcribe_when_asked: Vec<PathBuf>,
+    /// "Transcribe" (or "Retry") clicked and no transcript yet: queued again at the next start even with
+    /// `auto_transcribe` off, so a quit before its turn loses nothing. Done or gone ones are dropped then.
+    pub transcribe_requested: Vec<PathBuf>,
     /// "Delete old recordings": older than this many days go to the Recycle Bin (`cleanup.rs`); none = off.
     pub delete_after_days: Option<u32>,
+    /// What "Delete old recordings" moved to the Recycle Bin (`typedup_core::cleanup::Trashed`): a file
+    /// put back from there is not moved again. Forgotten after `cleanup::REMEMBER_DAYS`.
+    pub trashed: Vec<typedup_core::cleanup::Trashed>,
 }
 
 impl Default for Saved {
@@ -42,7 +48,9 @@ impl Default for Saved {
             microphone: None,
             auto_transcribe: true,
             transcribe_when_asked: Vec::new(),
+            transcribe_requested: Vec::new(),
             delete_after_days: None,
+            trashed: Vec::new(),
         }
     }
 }
@@ -60,7 +68,17 @@ pub fn load(app: &AppHandle) -> Saved {
         .unwrap_or_default()
 }
 
-pub(crate) fn save(app: &AppHandle, saved: &Saved) -> Result<(), String> {
+/// Changes the settings: load, change, save under one lock, so the recorder's thread and the window
+/// never write over each other's change. The only way the file is written.
+pub fn update(app: &AppHandle, change: impl FnOnce(&mut Saved)) -> Result<(), String> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _held = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut saved = load(app);
+    change(&mut saved);
+    save(app, &saved)
+}
+
+fn save(app: &AppHandle, saved: &Saved) -> Result<(), String> {
     let p = path(app).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(p.parent().unwrap()).map_err(|e| e.to_string())?;
     // Whole or not at all: a half-written file would read as the defaults (the folder forgotten).
@@ -126,7 +144,7 @@ pub fn settings(app: AppHandle) -> View {
 #[tauri::command]
 pub fn set_auto_transcribe(app: AppHandle, on: bool) -> Result<(), String> {
     log::info!("[settings] transcribe automatically: {on}");
-    save(&app, &Saved { auto_transcribe: on, ..load(&app) })
+    update(&app, |s| s.auto_transcribe = on)
 }
 
 /// "Delete old recordings": none = off, otherwise one of the ages offered (`typedup_core::cleanup::AGES`).
@@ -136,7 +154,7 @@ pub fn set_delete_after_days(app: AppHandle, days: Option<u32>) -> Result<(), St
         return Err(format!("not an age offered: {days:?}"));
     }
     log::info!("[settings] delete old recordings: {}", days.map_or("off".into(), |d| format!("after {d} days")));
-    save(&app, &Saved { delete_after_days: days, ..load(&app) })?;
+    update(&app, |s| s.delete_after_days = days)?;
     let _ = app.emit("settings-changed", ());
     Ok(())
 }
@@ -151,7 +169,7 @@ pub fn set_open_at_login(app: AppHandle, on: bool) -> Result<(), String> {
 #[tauri::command]
 pub fn set_update_automatically(app: AppHandle, on: bool) -> Result<(), String> {
     log::info!("[settings] update automatically: {on}");
-    save(&app, &Saved { update_automatically: on, ..load(&app) })?;
+    update(&app, |s| s.update_automatically = on)?;
     app.state::<Updates>().set_automatic(on);
     Ok(())
 }
@@ -160,7 +178,7 @@ pub fn set_update_automatically(app: AppHandle, on: bool) -> Result<(), String> 
 #[tauri::command]
 pub fn set_auto_capture(app: AppHandle, on: bool) -> Result<(), String> {
     log::info!("[settings] auto-capture: {on}");
-    save(&app, &Saved { auto_capture: on, ..load(&app) })?;
+    update(&app, |s| s.auto_capture = on)?;
     crate::detect::refresh(&app);
     Ok(())
 }
@@ -208,9 +226,10 @@ pub fn use_default_folder(app: AppHandle) -> Result<(), String> {
 
 fn set_folder(app: &AppHandle, folder: Option<PathBuf>) -> Result<(), String> {
     log::info!("[settings] recordings folder: {}", if folder.is_some() { "one of the person's own" } else { "the default" });
-    let saved = load(app);
-    let past = typedup_core::folders::distinct(saved.past_folders.into_iter().chain(saved.recordings_folder));
-    save(app, &Saved { recordings_folder: folder, past_folders: past, ..saved })?;
+    update(app, |s| {
+        s.past_folders = typedup_core::folders::distinct(s.past_folders.drain(..).chain(s.recordings_folder.take()));
+        s.recordings_folder = folder;
+    })?;
     let _ = app.emit("settings-changed", ());
     let _ = app.emit("recordings-changed", ());
     Ok(())
@@ -230,6 +249,7 @@ mod tests {
         assert!(saved.auto_transcribe);
         assert!(saved.transcribe_when_asked.is_empty());
         assert_eq!(saved.delete_after_days, None);
+        assert!(saved.transcribe_requested.is_empty() && saved.trashed.is_empty());
     }
 }
 

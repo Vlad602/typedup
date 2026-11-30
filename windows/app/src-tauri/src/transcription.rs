@@ -78,13 +78,12 @@ pub fn change(app: &AppHandle, state: &Mutex<State>, f: impl FnOnce(&mut State))
 
 /// A recording just finished: queued, or left for "Transcribe" while "Transcribe automatically" is off.
 pub fn add(app: &AppHandle, audio: PathBuf) {
-    let saved = crate::settings::load(app);
-    if !saved.auto_transcribe {
+    if !crate::settings::load(app).auto_transcribe {
         log::info!("[transcribe] a recording left for Transcribe (transcribe automatically is off)");
-        let mut asked = saved.transcribe_when_asked;
-        asked.retain(|p| p.exists()); // gone ones dropped, so the list does not grow for ever
-        asked.push(audio);
-        let _ = crate::settings::save(app, &crate::settings::Saved { transcribe_when_asked: asked, ..saved });
+        let _ = crate::settings::update(app, |s| {
+            s.transcribe_when_asked.retain(|p| still_there(p)); // so the list does not grow for ever
+            s.transcribe_when_asked.push(audio);
+        });
         let _ = app.emit("recordings-changed", ());
         return;
     }
@@ -98,6 +97,13 @@ pub fn retry(app: &AppHandle, audio: &Path) {
     let failed = app.state::<Queue>().state.lock().unwrap().failed.remove(audio);
     if enqueue(app, audio) {
         log::info!("[transcribe] {} pressed", if failed { "Retry" } else { "Transcribe" });
+        // Kept, so a quit before its turn queues it at the next start, the switch on or off.
+        let _ = crate::settings::update(app, |s| {
+            s.transcribe_when_asked.retain(|p| p != audio);
+            if !s.transcribe_requested.iter().any(|p| p == audio) {
+                s.transcribe_requested.push(audio.to_path_buf());
+            }
+        });
     }
 }
 
@@ -158,17 +164,28 @@ fn save(audio: &Path, text: &str) -> Result<(), String> {
     std::fs::write(&part, text).and_then(|_| std::fs::rename(&part, &txt)).map_err(|e| format!("{}: {e}", txt.display()))
 }
 
-/// Recordings without a transcript, in every Recordings folder, oldest first. None while "Transcribe
-/// automatically" is off, and never one finished while it was (`Saved::transcribe_when_asked`).
+/// A file still there, or one whose folder cannot be reached now (a drive unplugged): its entry in a
+/// list of the settings is kept. Only a file gone from a folder that is there is dropped.
+fn still_there(path: &Path) -> bool {
+    path.exists() || !path.parent().is_some_and(Path::is_dir)
+}
+
+/// Recordings without a transcript, in every Recordings folder, oldest first. While "Transcribe
+/// automatically" is off, and for one finished while it was (`Saved::transcribe_when_asked`), only those
+/// "Transcribe" was clicked for (`Saved::transcribe_requested`; done and gone ones are dropped here).
 fn left_over(app: &AppHandle) -> Vec<PathBuf> {
+    let wanted = |p: &Path| !p.with_extension("txt").exists() && still_there(p);
     let saved = crate::settings::load(app);
-    if !saved.auto_transcribe {
-        return Vec::new();
+    if !saved.transcribe_requested.iter().all(|p| wanted(p.as_path())) {
+        let _ = crate::settings::update(app, |s| s.transcribe_requested.retain(|p| wanted(p.as_path())));
     }
     let files = recorder::folders(app).map(|f| typedup_core::folders::recordings(&f)).unwrap_or_default();
     let mut found: Vec<_> = files
         .into_iter()
-        .filter(|p| !p.with_extension("txt").exists() && !saved.transcribe_when_asked.contains(p))
+        .filter(|p| !p.with_extension("txt").exists())
+        .filter(|p| {
+            (saved.auto_transcribe && !saved.transcribe_when_asked.contains(p)) || saved.transcribe_requested.contains(p)
+        })
         .map(|p| (std::fs::metadata(&p).and_then(|m| m.modified()).ok(), p))
         .collect();
     found.sort();

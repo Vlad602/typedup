@@ -1,7 +1,7 @@
 //! "Delete old recordings" (Settings): which recordings are old enough to go to the Recycle Bin. The
 //! Mac's `OldRecordings`, same ages and same rule; the app (`cleanup.rs`) moves the files.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The ages offered, in days. Anything else (none = off) selects nothing.
 pub const AGES: [u32; 4] = [7, 14, 30, 90];
@@ -28,9 +28,36 @@ pub fn old_recordings(files: &[(PathBuf, u64)], days: u32, now_ms: u64, keep: &[
     due(&ours, days, now_ms, keep)
 }
 
+/// A file "Delete old recordings" moved to the Recycle Bin: (path, size in bytes, when in ms since
+/// 1970). Put back from there, it keeps its old start and would go again within the hour; known by path
+/// and size, it is left alone (the Mac's `OldRecordings.Trashed`).
+pub type Trashed = (PathBuf, u64, u64);
+
+pub const REMEMBER_DAYS: u64 = 120;
+
+/// The list without what is older than `REMEMBER_DAYS`.
+pub fn pruned(trashed: Vec<Trashed>, now_ms: u64) -> Vec<Trashed> {
+    let cutoff = now_ms.saturating_sub(REMEMBER_DAYS * DAY_MS);
+    trashed.into_iter().filter(|(_, _, at)| *at >= cutoff).collect()
+}
+
+/// This file went to the Recycle Bin by the cleanup before (and was put back since).
+pub fn was_trashed(path: &Path, size: u64, trashed: &[Trashed]) -> bool {
+    trashed.iter().any(|(p, s, _)| p == path && *s == size)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_put_back_is_known_and_forgotten_after_120_days() {
+        let trashed = vec![(PathBuf::from("/r/a.m4a"), 100, ago(10.0)), (PathBuf::from("/r/b.m4a"), 200, ago(121.0))];
+        assert!(was_trashed(Path::new("/r/a.m4a"), 100, &trashed));
+        assert!(!was_trashed(Path::new("/r/a.m4a"), 101, &trashed)); // same name, another file
+        assert!(!was_trashed(Path::new("/r/c.m4a"), 100, &trashed));
+        assert_eq!(pruned(trashed.clone(), NOW), [trashed[0].clone()]);
+    }
 
     #[test]
     fn only_files_the_app_named_itself() {
