@@ -190,7 +190,7 @@ struct ScreenPickerView: View {
             Text("A video of the screen needs macOS’s Screen Recording permission. The call’s sound doesn’t.")
                 .multilineTextAlignment(.center)
             if app.screenRecordingNeedsRestart {
-                Text("Switched on. \(AppInfo.name) has to restart to use it\(app.isRecording ? " — this recording stops there and is saved" : "").")
+                Text("Switched on. \(AppInfo.name) has to restart to use it.\(app.isRecording ? " This recording stops there and is saved." : "")")
                     .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 Button("Restart \(AppInfo.name)") { app.restartForScreenRecording() }
                     .buttonStyle(.borderedProminent)

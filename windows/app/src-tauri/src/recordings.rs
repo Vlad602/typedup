@@ -78,9 +78,9 @@ pub async fn recordings(app: AppHandle) -> Listing {
         let model = match state.model {
             Model::Checking => Some("Getting speech recognition ready…".to_string()),
             Model::Downloading(percent) => {
-                Some(format!("Downloading speech recognition — {percent}% of {} MB", models::BYTES / 1_000_000))
+                Some(format!("Downloading speech recognition: {percent}% of {} MB", models::BYTES / 1_000_000))
             }
-            Model::Missing => Some("Speech recognition isn’t downloaded yet — no internet?".to_string()),
+            Model::Missing => Some("Speech recognition isn’t downloaded yet. No internet?".to_string()),
             Model::Ready => None,
         };
         Listing { model, model_retry: state.model == Model::Missing, model_ready: state.model == Model::Ready, rows }

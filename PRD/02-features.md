@@ -27,7 +27,7 @@ Teams Web и любой другой WebRTC-звонок во вкладке Chr
   браузеры — **4** ≈ 6 c: сигнал слабее, короткие всплески голосового ввода отсекаются).
 - **Звонок затих ≠ звонок кончился** (с 2026-11-05). Источник звонка отпустил микрофон или звук —
   звонок «затих»: запись не останавливается, а держит звук в памяти (`CallRecorder.hold`), статус —
-  «Call went quiet — waiting for it». Вернулся за **30 c** — удержанное дописывается в тот же файл без
+  «Call went quiet, waiting for it». Вернулся за **30 c** — удержанное дописывается в тот же файл без
   пропуска; не вернулся — звонок кончился, удержанное выбрасывается (в файле нет мёртвого хвоста, в
   длительности его тоже нет). Раньше грейс был 1.5 c, и каждое мигание звонка резало его на файлы:
   9 разрывов на 37 звонков, паузы 3–19 c.
@@ -305,7 +305,7 @@ Teams Web и любой другой WebRTC-звонок во вкладке Chr
 **Как:**
 - Окно открывается при запуске, пока не хватает хотя бы одного разрешения (`AppState.needsPermissions`);
   «Later» (или «Done», когда всё выдано) закрывает. Вернуть — «Set Up…» в карточке статуса (там же,
-  пока разрешений нет, подсказка «Can’t record yet — Typed Up needs your microphone and the call’s
+  пока разрешений нет, подсказка «Can’t record yet: Typed Up needs your microphone and the call’s
   sound.») или «Finish Setup…» в меню трея. `--show-setup` при запуске — открыть окно при любых
   разрешениях (посмотреть на него).
 - **Microphone** («Records your voice.»): «Allow…» → системный запрос (`AVCaptureDevice.requestAccess`);
@@ -639,8 +639,8 @@ AI-сервисов), с разбивкой по говорящим. Резул�
 раньше при записи, законченной во время первого скачивания, `ensureLoaded` качала те же файлы второй
 раз, параллельно. Не вышло (нет сети) — повтор раз в минуту; когда модели готовы, расшифровки, упавшие
 за это время, ставятся заново. Пока модель не готова, видно: строка над списком записей
-(«Downloading speech recognition — 45% of 626 MB» / «Getting speech recognition ready…» / «Speech
-recognition isn’t downloaded yet — no internet?» + «Retry»), строка в меню трея, окно знакомства (§12).
+(«Downloading speech recognition: 45% of 626 MB» / «Getting speech recognition ready…» / «Speech
+recognition isn’t downloaded yet. No internet?» + «Retry»), строка в меню трея, окно знакомства (§12).
 Лог: «speech model downloaded in Ns», «speech model first load: Ns», «speech models ready (Ns)» или «not
 ready after Ns: …». Кэш: Whisper → `~/Library/Application Support/Typed Up/models/…` (с 2026-11-10; раньше —
 `~/Documents/huggingface`, а «Документы» у macOS под отдельным разрешением: новый человек получал третий
@@ -685,8 +685,8 @@ sha256 всего файла (2 с) против закреплённого; с�
 места. Файл нужного размера без отметки (положен сборкой из копии разработчика или руками) —
 проверяется и принимается без скачивания. Расшифровки модель не ждут: пока её нет — «Я» и номера;
 имена появляются в расшифровках, сделанных после. Видно: четвёртая строка окна знакомства («Names in
-transcripts»), строка над списком («Downloading names for transcripts — 37% of 2.5 GB», «Checking the names
-download…», при неудаче — «…aren’t downloaded yet — no internet?» или «not enough disk space (needs N GB)» +
+transcripts»), строка над списком («Downloading names for transcripts: 37% of 2.5 GB», «Checking the names
+download…», при неудаче — «…aren’t downloaded yet. No internet?» или «not enough disk space (needs N GB)» +
 «Retry»), строка в меню трея. Неудача — повтор раз в минуту. Лог: «name model downloaded in Ns», «name
 model hashed in Ns: matches».
 
@@ -1263,9 +1263,9 @@ Apache-2.0 — текст и авторы должны идти вместе с 
 - **Купить.** Кнопки «Buy…» открывают `https://typedup.pages.dev/buy` — свой адрес, который ведёт на страницу
   магазина: магазин за ним можно сменить, не трогая розданных копий. Цены в приложении нет.
 - **Что видно человеку.**
-  - Карточка статуса: во время пробного периода — тихая строка «Free trial — 9 days left» и «Buy…»;
+  - Карточка статуса: во время пробного периода — тихая строка «Free trial: 9 days left» и «Buy…»;
     после — «The free trial has ended. New calls are not recorded; what you have recorded stays.» с
-    «Buy…» и «Enter Key…», а строка статуса — «Free trial ended — calls are not recorded».
+    «Buy…» и «Enter Key…», а строка статуса — «Free trial ended: calls are not recorded».
   - Settings → **License**: то же и кнопки; у купившего — «Licensed · Thank you for buying Typed Up. Key
     ····9E10» (последние четыре знака — чтобы понять, какая это покупка).
   - Меню трея: во время пробного периода — строка с числом дней; после — вместо «Start recording»

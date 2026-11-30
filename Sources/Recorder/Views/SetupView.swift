@@ -143,7 +143,7 @@ struct SetupView: View {
             Text("Checking…")
         case .downloading(let share):
             VStack(alignment: .leading, spacing: 6) {
-                Text("Downloading, \(size) MB — one time only. After that, transcripts are made offline, on this Mac.")
+                Text("Downloading \(size) MB, one time only. After that, transcripts are made offline, on this Mac.")
                 if let share {
                     ProgressView(value: share)
                 } else {
@@ -155,7 +155,7 @@ struct SetupView: View {
         case .ready:
             Text("Ready. Transcripts are made offline, on this Mac.")
         case .failed:
-            Text("Couldn’t download it (\(size) MB) — check the internet connection. \(AppInfo.name) tries again every minute.")
+            Text("Couldn’t download it (\(size) MB). Check the internet connection. \(AppInfo.name) tries again every minute.")
         }
     }
 
@@ -196,7 +196,7 @@ extension SetupView {
             Text("Downloads after speech recognition (\(size), one time). Until then other people in transcripts are \(Self.numbers).")
         case .downloading(let share):
             VStack(alignment: .leading, spacing: 6) {
-                Text("Downloading, \(size) — one time only. With it \(AppInfo.name) writes people’s names where the conversation shows them; until then they are \(Self.numbers).")
+                Text("Downloading \(size), one time only. With it \(AppInfo.name) writes people’s names where the conversation shows them; until then they are \(Self.numbers).")
                 if let share {
                     ProgressView(value: share)
                 } else {
@@ -210,7 +210,7 @@ extension SetupView {
         case .failed(.noSpace(let needed)):
             Text("Not enough free disk space: this download needs about \(NameModelSetup.gigabytes(needed)). Transcripts still work, with \(Self.numbers) for other people.")
         case .failed(.other):
-            Text("Couldn’t download it (\(size)) — check the internet connection. \(AppInfo.name) tries again every minute. Transcripts still work, with \(Self.numbers) for other people.")
+            Text("Couldn’t download it (\(size)). Check the internet connection. \(AppInfo.name) tries again every minute. Transcripts still work, with \(Self.numbers) for other people.")
             }
         }
     }
@@ -333,7 +333,7 @@ struct ModelStatus: View {
         switch app.nameModel {
         case .downloading(let share):
             VStack(alignment: .leading, spacing: 5) {
-                Text(share.map { "Downloading names for transcripts — \(Int($0 * 100))% of \(NameModelSetup.downloadSize)" }
+                Text(share.map { "Downloading names for transcripts: \(Int($0 * 100))% of \(NameModelSetup.downloadSize)" }
                      ?? "Downloading names for transcripts (\(NameModelSetup.downloadSize))…")
                 if let share {
                     ProgressView(value: share)
@@ -354,7 +354,7 @@ struct ModelStatus: View {
                     if case .noSpace(let needed) = failure {
                         Text("Names for transcripts: not enough disk space (needs \(NameModelSetup.gigabytes(needed)))")
                     } else {
-                        Text("Names for transcripts aren’t downloaded yet — no internet?")
+                        Text("Names for transcripts aren’t downloaded yet. No internet?")
                     }
                 }
                 .foregroundStyle(.orange)
@@ -372,7 +372,7 @@ struct ModelStatus: View {
         switch app.speechModel {
         case .downloading(let share):
             VStack(alignment: .leading, spacing: 5) {
-                Text(share.map { "Downloading speech recognition — \(Int($0 * 100))% of \(ModelSetup.downloadMegabytes) MB" }
+                Text(share.map { "Downloading speech recognition: \(Int($0 * 100))% of \(ModelSetup.downloadMegabytes) MB" }
                      ?? "Downloading speech recognition (\(ModelSetup.downloadMegabytes) MB)…")
                 if let share {
                     ProgressView(value: share)
@@ -389,7 +389,7 @@ struct ModelStatus: View {
             .modifier(StatusLine())
         case .failed:
             HStack(alignment: .firstTextBaseline) {
-                Text("Speech recognition isn’t downloaded yet — no internet?")
+                Text("Speech recognition isn’t downloaded yet. No internet?")
                     .foregroundStyle(.orange)
                 Spacer()
                 Button("Retry") { app.retrySpeechModel() }

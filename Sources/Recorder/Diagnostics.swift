@@ -126,7 +126,7 @@ enum Diagnostics {
         switch standing {
         case .notSold: return "not sold in this copy: no trial, no limits"
         case .trial(let days): return "free trial, \(days) day(s) left"
-        case .trialEnded: return "the free trial has ended — new calls are not recorded"
+        case .trialEnded: return "the free trial has ended: new calls are not recorded"
         case .licensed: return "licensed"
         }
     }
@@ -142,9 +142,9 @@ enum Diagnostics {
         case .ready(let version, _): return "\(version) is ready to be installed"
         case .installing(let version): return "installing \(version)"
         case .failed(.noConnection): return "the last check did not reach the site"
-        case .failed(.notOurs): return "the last update did not pass its checks — see the log"
-        case .failed(.notInstalled): return "the last update could not be put in place — see the log"
-        case .failed(.rolledBack(let version)): return "\(version) did not start and was undone — see the log"
+        case .failed(.notOurs): return "the last update did not pass its checks (see the log)"
+        case .failed(.notInstalled): return "the last update could not be put in place (see the log)"
+        case .failed(.rolledBack(let version)): return "\(version) did not start and was undone (see the log)"
         }
     }
 
@@ -155,7 +155,7 @@ enum Diagnostics {
         case .downloading(let share): return share.map { "downloading, \(Int($0 * 100))%" } ?? "downloading"
         case .preparing: return "first load on this Mac"
         case .ready: return "ready"
-        case .failed: return "not ready — see the log"
+        case .failed: return "not ready (see the log)"
         }
     }
 
@@ -166,7 +166,7 @@ enum Diagnostics {
         case .verifying: return "checking the download"
         case .ready: return "ready"
         case .failed(.noSpace(let needed)): return "not enough disk space (needs \(NameModelSetup.gigabytes(needed)))"
-        case .failed(.other): return "not downloaded — see the log"
+        case .failed(.other): return "not downloaded (see the log)"
         }
     }
 

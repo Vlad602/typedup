@@ -466,7 +466,7 @@ private struct TranscriptBadge: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .help("Transcription failed — click to retry")
+            .help("Transcription failed. Click to retry.")
             .accessibilityLabel("Retry transcription")
         }
     }

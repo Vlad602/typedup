@@ -305,7 +305,7 @@ UI на английском (см. решение #24). Значения `statu
 | verifying → ready | совпал с закреплённым | скрытая отметка рядом с файлом; `installedURL` начинает отдавать путь |
 | verifying → downloading / failed | не совпал | файл удалён; положенный заранее — качается сразу, скачанный — со следующей попытки |
 | → failed(noSpace) | свободно меньше, чем осталось скачать + 0,5 ГБ | строка «not enough disk space (needs N GB)» + «Retry» |
-| → failed(other) | ошибка скачивания (нет сети…) | строка «aren’t downloaded yet — no internet?» + «Retry»; повтор раз в 60 с |
+| → failed(other) | ошибка скачивания (нет сети…) | строка «aren’t downloaded yet. No internet?» + «Retry»; повтор раз в 60 с |
 
 ---
 
@@ -414,8 +414,8 @@ UI на английском (см. решение #24). Значения `statu
 | Состояние | Что значит | Запись новых звонков | Что видно |
 |---|---|---|---|
 | `.notSold` | копия не продаётся: сборка из исходников или выпуск без номера товара | да | ничего |
-| `.trial(daysLeft)` | идёт пробный период, осталось 14…1 дней | да | «Free trial — N days left» в карточке, Settings и трее |
-| `.trialEnded` | пробный период кончился, ключа нет (или запись в настройках не совпала с печатью) | **нет** | «Free trial ended — calls are not recorded», кнопки Buy… и Enter Key…, перечёркнутый значок трея |
+| `.trial(daysLeft)` | идёт пробный период, осталось 14…1 дней | да | «Free trial: N days left» в карточке, Settings и трее |
+| `.trialEnded` | пробный период кончился, ключа нет (или запись в настройках не совпала с печатью) | **нет** | «Free trial ended: calls are not recorded», кнопки Buy… и Enter Key…, перечёркнутый значок трея |
 | `.licensed` | ключ подтверждён магазином | да | Settings → License: «Licensed» |
 
 | Переход | Триггер |
@@ -432,5 +432,5 @@ UI на английском (см. решение #24). Значения `statu
 
 В `.trialEnded`: `AppState.startRecording(byUser: false)` (звонок найден сам) — ничего не делает, пишет в
 лог; `startRecording(byUser: true)` и `startScreenRecording()` — открывают окно ключа
-(`license.sheetVisible`). `statusText` — «Free trial ended — calls are not recorded» или «Meeting in
+(`license.sheetVisible`). `statusText` — «Free trial ended: calls are not recorded» или «Meeting in
 progress · <источник> · not recorded».

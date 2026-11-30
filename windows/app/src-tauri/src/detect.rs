@@ -58,11 +58,11 @@ impl Call {
         let text = match self {
             Call { source: None, .. } => "Waiting for a call".into(),
             Call { recording: true, quiet: true, .. } => format!("{who} went quiet"),
-            Call { recording: true, .. } => format!("Recording — {who}"),
-            Call { failed: true, .. } => format!("In a call — {who} · not recorded"),
-            Call { stopped: true, .. } => format!("In a call — {who} · recording stopped"),
-            _ if !auto_capture => format!("In a call — {who} · auto-capture off"),
-            _ => format!("In a call — {who}"),
+            Call { recording: true, .. } => format!("Recording · {who}"),
+            Call { failed: true, .. } => format!("In a call · {who} · not recorded"),
+            Call { stopped: true, .. } => format!("In a call · {who} · recording stopped"),
+            _ if !auto_capture => format!("In a call · {who} · auto-capture off"),
+            _ => format!("In a call · {who}"),
         };
         Shown { text, live: self.source.is_some(), recording: self.recording, auto_capture }
     }
@@ -150,7 +150,7 @@ fn update(app: &AppHandle, f: impl FnOnce(&mut Call) -> Vec<Command>) {
         recorder::send(app, command);
     }
     if let Some(tray) = app.tray_by_id("main") {
-        let _ = tray.set_tooltip(Some(format!("Typed Up — {}", shown.text)));
+        let _ = tray.set_tooltip(Some(format!("Typed Up: {}", shown.text)));
     }
     let _ = app.emit("call-changed", shown);
     let _ = app.emit("settings-changed", ()); // its updates line says "after the call"
@@ -318,7 +318,7 @@ mod tests {
         assert_eq!(call.on(&started(), true), [Command::Start("slack".into())]);
         assert_eq!(call.on(&Event::Quiet, true), [Command::Quiet]);
         assert_eq!(call.on(&Event::Resumed, true), [Command::Resume]);
-        assert_eq!(call.shown(true).text, "Recording — Slack");
+        assert_eq!(call.shown(true).text, "Recording · Slack");
         assert_eq!(call.on(&Event::Ended, true), [Command::End]);
         assert!(!call.shown(true).live);
     }
@@ -332,7 +332,7 @@ mod tests {
         // Quiet and back again: the call goes on, the recording does not come back by itself.
         assert!(call.on(&Event::Quiet, true).is_empty());
         assert!(call.on(&Event::Resumed, true).is_empty());
-        assert_eq!(call.shown(true).text, "In a call — Slack · recording stopped");
+        assert_eq!(call.shown(true).text, "In a call · Slack · recording stopped");
         // "Record" while quiet: a new file, held like any quiet call.
         call.on(&Event::Quiet, true);
         assert_eq!(call.record(), [Command::Start("slack".into()), Command::Quiet]);
@@ -346,7 +346,7 @@ mod tests {
     fn auto_capture_off_records_only_on_record() {
         let mut call = Call::default();
         assert!(call.on(&started(), false).is_empty());
-        assert_eq!(call.shown(false).text, "In a call — Slack · auto-capture off");
+        assert_eq!(call.shown(false).text, "In a call · Slack · auto-capture off");
         assert!(call.stop().is_empty());
         assert_eq!(call.record(), [Command::Start("slack".into())]);
         assert!(call.shown(false).recording);

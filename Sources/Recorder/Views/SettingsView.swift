@@ -45,7 +45,7 @@ struct SettingsView: View {
                     }
                 }
 
-                Text("Auto-capture (in the main window) is the master switch — these choose what it looks for. A browser tab can't be told apart by site, so browser detection is all-or-nothing.")
+                Text("Auto-capture (in the main window) is the master switch. These choose what it looks for. A browser tab can't be told apart by site, so browser detection is all-or-nothing.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -73,7 +73,7 @@ struct SettingsView: View {
                         } label: {
                             Image(systemName: "minus.circle")
                         }
-                        .help("Remove — new recordings from this app go to the default folder again")
+                        .help("Remove: new recordings from this app go to the default folder again")
                     }
                 }
 
@@ -97,7 +97,7 @@ struct SettingsView: View {
                     }
                 }
 
-                Text("Recordings started by an app with no rule go to the default folder. Audio, transcript and video of one recording always stay together. A rule for a browser covers that whole browser — CoreAudio can't tell which site is in the tab. Changing a rule affects new recordings only; files already on disk stay where they are.")
+                Text("Recordings started by an app with no rule go to the default folder. Audio, transcript and video of one recording always stay together. A rule for a browser covers that whole browser: CoreAudio can't tell which site is in the tab. Changing a rule affects new recordings only; files already on disk stay where they are.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -132,7 +132,7 @@ struct SettingsView: View {
                     }
                 }
 
-                Text("The other side (system output) is always recorded. This only picks the device for your own voice — useful if your call app uses a virtual microphone. Applies to new recordings.")
+                Text("The other side (system output) is always recorded. This only picks the device for your own voice (useful if your call app uses a virtual microphone). Applies to new recordings.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -206,7 +206,7 @@ struct SettingsView: View {
     /// What the names model does and what it costs — and, on a Mac without room for it, why it
     /// is off until switched on.
     static var namesCaption: String {
-        let base = "People get their names where the conversation shows them — someone calls them by name and they answer; everyone else stays “Speaker N”. Worked out on this Mac by a local model: a \(NameModelSetup.downloadSize) download, and over 3 GB of memory while it works, after each call. Nothing is sent anywhere. Applies to new transcripts."
+        let base = "People get their names where the conversation shows them: someone calls them by name and they answer. Everyone else stays “Speaker N”. Worked out on this Mac by a local model: a \(NameModelSetup.downloadSize) download, and over 3 GB of memory while it works, after each call. Nothing is sent anywhere. Applies to new transcripts."
         return MemoryUse.roomForNames() ? base
             : base + " Off unless you switch it on: this Mac has \(MemoryUse.gigabytesOfThisMac) GB of memory."
     }
@@ -346,7 +346,7 @@ private struct UpdateStatusRow: View {
             return Line(title: "Downloading version \(version)…", working: true)
         case .ready(let version, let notes):
             let when = !canRestart ? "It can be installed after the call."
-                : automatic ? "It installs itself when you are away from the Mac — or now."
+                : automatic ? "It installs itself when you are away from the Mac, or now if you restart."
                 : "It is installed when you restart \(name) from here."
             return Line(title: "Version \(version) is ready", detail: [notes, when].compactMap { $0 }.joined(separator: " "),
                         button: .restart)

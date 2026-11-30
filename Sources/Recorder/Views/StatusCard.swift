@@ -33,7 +33,7 @@ struct StatusCard: View {
             if !app.isRecording, app.needsPermissions {
                 // Stays until both are granted: without them a call can't be recorded at all.
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("Can’t record yet — \(AppInfo.name) needs your microphone and the call’s sound.")
+                    Text("Can’t record yet: \(AppInfo.name) needs your microphone and the call’s sound.")
                         .font(.caption)
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)

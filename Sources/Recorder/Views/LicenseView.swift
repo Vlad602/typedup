@@ -69,7 +69,7 @@ struct LicenseView: View {
     static func text(for problem: Licensing.Problem) -> String {
         switch problem {
         case .unknownKey:
-            return "The store doesn’t know this key. Check it against the email — it is easiest to copy and paste it whole."
+            return "The store doesn’t know this key. Check it against the email. It is easiest to copy and paste it whole."
         case .disabled:
             return "This key has been switched off at the store. Write to us if that is a mistake."
         case .refunded:
@@ -127,6 +127,6 @@ struct LicenseRow: View {
     }
 
     static func trialTitle(_ days: Int) -> String {
-        days == 1 ? "Free trial — the last day" : "Free trial — \(days) days left"
+        days == 1 ? "Free trial: the last day" : "Free trial: \(days) days left"
     }
 }

@@ -116,6 +116,12 @@ body {
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    /* No single word alone on a wrapped text's last line (inherited; nowrap rules still win). */
+    text-wrap: pretty;
+}
+
+h1, h2, .status-label, .empty-title, .day-title, .name {
+    text-wrap: balance;
 }
 
 body.settings {

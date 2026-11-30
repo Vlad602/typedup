@@ -9,7 +9,7 @@ const draw = ({ text, live, recording, auto_capture }) => {
     document.querySelector('.status-dot').classList.toggle('status-dot-live', recording);
     const note = document.querySelector('.status-note');
     note.hidden = live;
-    note.textContent = auto_capture ? 'Ready to record when a call starts.' : 'Calls are not recorded by themselves — the switch below turns it on.';
+    note.textContent = auto_capture ? 'Ready to record when a call starts.' : 'Calls are not recorded by themselves. The switch below turns it on.';
     document.getElementById('stop').hidden = !recording;
     document.getElementById('record').hidden = !live || recording;
     document.getElementById('auto-capture').checked = auto_capture;
@@ -49,7 +49,7 @@ const badge = (row) => {
         case 'done':
             return button('badge', 'Open transcription', icons.done, () => invoke('open_transcript', { path: row.path }));
         case 'failed':
-            return button('badge badge-failed', 'Transcription failed — click to retry', icons.failed, () => invoke('retry_transcript', { path: row.path }), 'Retry transcription');
+            return button('badge badge-failed', 'Transcription failed. Click to retry.', icons.failed, () => invoke('retry_transcript', { path: row.path }), 'Retry transcription');
         case 'running':
             return element('span', { className: 'badge spinner', title: 'Transcribing', role: 'img', ariaLabel: 'Transcribing' });
         default: {

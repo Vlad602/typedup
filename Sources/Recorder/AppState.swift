@@ -350,13 +350,13 @@ final class AppState {
             // Show the destination when it isn't the default folder, so it's visible
             // that a per-source rule (§19) is in effect for the running recording.
             let into = currentFolder.map { " → \($0.lastPathComponent)" } ?? ""
-            if isCallQuiet && !isPaused { return "Call went quiet — waiting for it" + into }
+            if isCallQuiet && !isPaused { return "Call went quiet, waiting for it" + into }
             return (isPaused ? "Recording paused" : "Recording") + into
         }
         let via = activeMeetingName.map { " · \($0)" } ?? ""
         // The free trial is over and there is no license: said first — it is why nothing is recorded.
         if !license.standing.allowsRecording {
-            return isMeetingActive ? "Meeting in progress\(via) · not recorded" : "Free trial ended — calls are not recorded"
+            return isMeetingActive ? "Meeting in progress\(via) · not recorded" : "Free trial ended: calls are not recorded"
         }
         if isMeetingActive && !autoCapture { return "Meeting in progress\(via) · auto-capture off" }
         if isMeetingActive && userStoppedCurrentCall { return "Meeting in progress\(via) · recording stopped" }
@@ -643,7 +643,7 @@ final class AppState {
         guard isRecording, screenRecorder != nil, screenCaptureState == .capturing else { return }
         screenRecorder?.switchToPlaceholder()
         screenCaptureState = .placeholder
-        lastErrorText = "Screen capture stopped (window closed or permission changed). Recording continues — re-enable screen capture when ready."
+        lastErrorText = "Screen capture stopped (window closed or permission changed). Recording continues. Re-enable screen capture when ready."
     }
 
     func export(_ recording: Recording) { store.export(recording) }
@@ -1081,7 +1081,7 @@ final class AppState {
         guard consecutiveStreamRestarts < maxConsecutiveStreamRestarts else {
             Log.record.error("capture failed \(self.maxConsecutiveStreamRestarts)× in a row — stopping")
             stopRecording(userInitiated: false)
-            lastErrorText = "Recording kept stopping (the audio stream failed repeatedly). What was captured so far is saved — start again when ready."
+            lastErrorText = "Recording kept stopping (the audio stream failed repeatedly). What was captured so far is saved. Start again when ready."
             consecutiveStreamRestarts = 0
             return
         }
@@ -1092,7 +1092,7 @@ final class AppState {
         } catch {
             Log.record.error("couldn't resume capture: \(String(describing: error), privacy: .public)")
             stopRecording(userInitiated: false)
-            lastErrorText = "Recording stopped (the audio stream couldn't be restored). What was captured so far is saved — start again when ready."
+            lastErrorText = "Recording stopped (the audio stream couldn't be restored). What was captured so far is saved. Start again when ready."
         }
     }
 
@@ -1197,7 +1197,7 @@ final class AppState {
         } catch {
             Log.record.error("folder rule for \(sourceID, privacy: .public) unusable (\(folder.path, privacy: .private)): \(error.logCode, privacy: .public) \(String(describing: error), privacy: .private) — recording to the default folder")
             let app = activeMeetingName ?? sourceID
-            return (nil, "Couldn't write to the folder set for \(app) (\(folder.path)) — recording to the default folder instead.")
+            return (nil, "Couldn't write to the folder set for \(app) (\(folder.path)), so this recording goes to the default folder.")
         }
     }
 

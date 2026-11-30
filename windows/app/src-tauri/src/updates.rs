@@ -111,7 +111,7 @@ impl Updates {
                 let when = if !can_restart {
                     "It can be installed after the call."
                 } else if s.automatic {
-                    "It installs itself when you are away from the computer — or now."
+                    "It installs itself when you are away from the computer, or now if you restart."
                 } else {
                     "It is installed when you restart Typed Up from here."
                 };

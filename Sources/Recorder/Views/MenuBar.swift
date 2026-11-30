@@ -99,7 +99,7 @@ struct MenuBarContent: View {
         guard app.findsNames else { return nil }
         switch app.nameModel {
         case .downloading(let share):
-            return share.map { "Downloading names for transcripts — \(Int($0 * 100))%" } ?? "Downloading names for transcripts…"
+            return share.map { "Downloading names for transcripts: \(Int($0 * 100))%" } ?? "Downloading names for transcripts…"
         case .verifying: return "Checking the names download…"
         case .failed: return "Names for transcripts aren’t downloaded yet"
         case .waiting, .ready: return nil
@@ -110,7 +110,7 @@ struct MenuBarContent: View {
     private var speechModelLine: String? {
         switch app.speechModel {
         case .downloading(let share):
-            return share.map { "Downloading speech recognition — \(Int($0 * 100))%" } ?? "Downloading speech recognition…"
+            return share.map { "Downloading speech recognition: \(Int($0 * 100))%" } ?? "Downloading speech recognition…"
         case .preparing: return "Getting speech recognition ready…"
         case .failed: return "Speech recognition isn’t downloaded yet"
         case .checking, .ready: return nil
