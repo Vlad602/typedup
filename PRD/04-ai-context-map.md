@@ -439,7 +439,13 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      время со смещением и уровень; уровень своего кода — OWN_LOG_LEVEL в
                                      main.rs (сейчас Debug, библиотеки — Info; shortcut: понизить до Info),
                                      паника — в журнал перед обычной обработкой, ошибки скриптов окон —
-                                     ui/errors.js → plugin:log|log
+                                     ui/errors.js → plugin:log|log. Начало и конец прогона (main.rs):
+                                     последняя строка — `[app] quitting: <почему>` (Quit in the tray /
+                                     Windows is signing out or shutting down / asked to quit / installing
+                                     version …); пока приложение идёт, лежит отметка running в папке
+                                     настроек — нашлась при запуске: `[app] the last run ended without its
+                                     exit line …; Windows up N min` (сбой, снятие, питание; аптайм отличает
+                                     перезагрузку). Второй запуск: `[app] a second launch went to this copy`
     src/updates.rs                   обновления (= Updater.swift): список windows/latest.json, подпись,
                                      установка, когда человек отошёл и окна приложения нет на экране
                                      (тогда возвращается в трей; после «Restart to Update» — с окном:

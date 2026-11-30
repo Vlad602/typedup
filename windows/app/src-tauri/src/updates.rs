@@ -261,7 +261,10 @@ pub fn install_now(app: &AppHandle, unnoticed: bool) {
         }
     }
     log::info!("[update] installing {}{}", update.version, if unnoticed { " unnoticed" } else { "" });
+    // The installer ends this process without the app's Exit: its last line is said here.
+    crate::ended(app, &format!("installing version {}", update.version));
     if let Err(error) = update.install(bytes) {
+        crate::mark_running(app); // still running after all
         if let Some(marker) = marker {
             let _ = std::fs::remove_file(marker);
         }
