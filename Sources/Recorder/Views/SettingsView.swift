@@ -16,33 +16,18 @@ struct SettingsView: View {
         Form {
             Section("General") {
                 HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Open at login")
-                        Text(app.loginItem.caption(error: app.loginItemError))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 12)
+                    LabelWithNote("Open at login", note: app.loginItem.caption(error: app.loginItemError))
+                    Spacer(minLength: Layout.trailingGap)
                     OpenAtLoginSwitch()
                 }
             }
 
             Section("Auto-detect meetings in") {
                 Toggle(isOn: $app.detectMeetingApps) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Meeting apps")
-                        Text("Slack, Zoom, Microsoft Teams, Webex, Discord, Telegram, etc.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    LabelWithNote("Meeting apps", note: "Slack, Zoom, Microsoft Teams, Webex, Discord, Telegram, etc.")
                 }
                 Toggle(isOn: $app.detectBrowserMeetings) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Browsers")
-                        Text("Google Meet, Zoom Web and other calls in browser tabs (Chrome, Safari, Arc, etc.)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    LabelWithNote("Browsers", note: "Google Meet, Zoom Web and other calls in browser tabs (Chrome, Safari, Arc, etc.)")
                 }
 
                 Text("Auto-capture (in the main window) is the master switch. These choose what it looks for. A browser tab can't be told apart by site, so browser detection is all-or-nothing.")
@@ -52,9 +37,9 @@ struct SettingsView: View {
 
             Section("Recording folders") {
                 ForEach(app.folderRules) { rule in
-                    HStack(spacing: 8) {
+                    HStack(spacing: Layout.space2) {
                         Text(rule.source.name)
-                        Spacer(minLength: 12)
+                        Spacer(minLength: Layout.trailingGap)
                         Text(rule.folder.path)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -112,12 +97,7 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
 
                 Toggle(isOn: $app.findsNames) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Names of other people")
-                        Text(Self.namesCaption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    LabelWithNote("Names of other people", note: Self.namesCaption)
                 }
 
                 TranscriptOptionsRows(autoTranscribe: $app.autoTranscribe, deleteAfterDays: $app.deleteOldAfterDays,
@@ -146,13 +126,8 @@ struct SettingsView: View {
 
             Section("Help") {
                 HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Diagnostics")
-                        Text("One file to send when something goes wrong: the app’s log, its crash reports and what is set up on this Mac. No audio, no transcripts, no names of recordings.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 12)
+                    LabelWithNote("Diagnostics", note: "One file to send when something goes wrong: the app’s log, its crash reports and what is set up on this Mac. No audio, no transcripts, no names of recordings.")
+                    Spacer(minLength: Layout.trailingGap)
                     if app.isSavingDiagnostics {
                         ProgressView().controlSize(.small)
                     }
@@ -170,12 +145,7 @@ struct SettingsView: View {
 
             Section("Updates") {
                 Toggle(isOn: $updater.automatic) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Update automatically")
-                        Text("\(AppInfo.name) looks for a new version every 30 minutes and installs it when you are away from the Mac. Nothing about you or your recordings is sent.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    LabelWithNote("Update automatically", note: "\(AppInfo.name) looks for a new version every 30 minutes and installs it when you are away from the Mac. Nothing about you or your recordings is sent.")
                 }
                 .disabled(updater.isOff)
                 UpdateStatusRow()
@@ -259,8 +229,8 @@ private struct SpeechModelRow: View {
 
     var body: some View {
         let line = Self.line(app.speechModel)
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .top, spacing: Layout.trailingGap) {
+            VStack(alignment: .leading, spacing: Layout.noteSpacing) {
                 Text("Speech recognition")
                 Text(line.text)
                     .font(.caption)
@@ -273,7 +243,8 @@ private struct SpeechModelRow: View {
                     }
                 }
             }
-            Spacer(minLength: 12)
+            // The bar runs to the row's right edge, as the switches below end there.
+            .frame(maxWidth: .infinity, alignment: .leading)
             if line.failed {
                 Button("Retry") { app.retrySpeechModel() }
             }
@@ -289,7 +260,7 @@ private struct UpdateStatusRow: View {
         let line = Self.line(app.updater.status, lastChecked: app.updater.lastChecked,
                              automatic: app.updater.automatic, canRestart: app.canRestartWhenAsked)
         HStack {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Layout.noteSpacing) {
                 Text(line.title)
                 if let detail = line.detail {
                     Text(detail)
@@ -298,7 +269,7 @@ private struct UpdateStatusRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer(minLength: 12)
+            Spacer(minLength: Layout.trailingGap)
             if line.working {
                 ProgressView().controlSize(.small)
             }
@@ -383,22 +354,12 @@ struct TranscriptOptionsRows: View {
 
     var body: some View {
         Toggle(isOn: $autoTranscribe) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Transcribe automatically")
-                Text("Each recording is transcribed when it ends. Off: click Transcribe in its row. Transcribing keeps the processor busy for a\u{00A0}while.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            LabelWithNote("Transcribe automatically", note: "Each recording is transcribed when it ends. Off: click Transcribe in its row. Transcribing keeps the processor busy for a\u{00A0}while.")
         }
 
         Toggle(isOn: Binding(get: { deleteAfterDays != 0 },
                              set: { deleteAfterDays = $0 ? OldRecordings.ages[0] : 0 })) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Delete old recordings")
-                Text(caption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            LabelWithNote("Delete old recordings", note: caption)
         }
 
         if deleteAfterDays != 0 {

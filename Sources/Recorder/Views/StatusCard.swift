@@ -8,11 +8,11 @@ struct StatusCard: View {
 
     var body: some View {
         @Bindable var license = app.license
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: Layout.space3) {
+            HStack(spacing: Layout.space2) {
                 Circle()
                     .fill(indicatorColor)
-                    .frame(width: 10, height: 10)
+                    .frame(width: Layout.dot, height: Layout.dot)
                 Text(app.statusText)
                     .font(.headline)
                 Spacer()
@@ -32,12 +32,12 @@ struct StatusCard: View {
 
             if !app.isRecording, app.needsPermissions {
                 // Stays until both are granted: without them a call can't be recorded at all.
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: Layout.space2) {
                     Text("Can’t record yet: \(AppInfo.name) needs your microphone and the call’s sound.")
                         .font(.caption)
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 4)
+                    Spacer(minLength: Layout.trailingGap)
                     Button("Set Up…") { app.setupVisible = true }
                         .controlSize(.small)
                 }
@@ -56,11 +56,11 @@ struct StatusCard: View {
         .sheet(isPresented: $license.sheetVisible) {
             LicenseView { app.license.sheetVisible = false }
         }
-        .padding(18)
+        .padding(Layout.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: Layout.cardRadius, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: Layout.cardRadius, style: .continuous)
                 .strokeBorder(.white.opacity(0.08), lineWidth: 1)
         )
     }
@@ -70,21 +70,21 @@ struct StatusCard: View {
     @ViewBuilder private var licenseLine: some View {
         switch app.license.standing {
         case .trial(let days):
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: Layout.space2) {
                 Text(LicenseRow.trialTitle(days))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Spacer(minLength: 4)
+                Spacer(minLength: Layout.trailingGap)
                 Button("Buy…") { app.license.buy() }
                     .controlSize(.small)
             }
         case .trialEnded:
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: Layout.space2) {
                 Text("The free trial has ended. New calls are not recorded; what you have recorded stays.")
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 4)
+                Spacer(minLength: Layout.trailingGap)
                 Button("Buy…") { app.license.buy() }
                     .controlSize(.small)
                 Button("Enter Key…") { app.license.sheetVisible = true }
@@ -107,7 +107,7 @@ struct StatusCard: View {
             Button {
                 showStartOptions.toggle()
             } label: {
-                HStack(spacing: 4) {
+                HStack(spacing: Layout.space1) {
                     Image(systemName: "record.circle.fill")
                         .frame(width: 20, height: 20)
                     Image(systemName: "chevron.down")
@@ -155,7 +155,7 @@ struct StatusCard: View {
             Button {
                 showVideoOptions.toggle()
             } label: {
-                HStack(spacing: 4) {
+                HStack(spacing: Layout.space1) {
                     Image(systemName: "display").font(.system(size: 15, weight: .semibold))
                         .overlay(alignment: .topTrailing) {
                             Circle().fill(.red).frame(width: 6, height: 6).offset(x: 1, y: -1)
@@ -186,8 +186,8 @@ struct StatusCard: View {
 
     /// Popover container for a dropdown's options.
     private func optionList<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 2) { content() }
-            .padding(6)
+        VStack(alignment: .leading, spacing: 0) { content() }
+            .padding(Layout.space1)
             .frame(width: 210)
     }
 
@@ -222,11 +222,11 @@ private struct OptionRow: View {
         Button(action: action) {
             Label(title, systemImage: icon)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
+                .padding(.horizontal, Layout.space2)
+                .padding(.vertical, Layout.space1)
                 .foregroundStyle(hovering ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.primary))
                 .background(hovering ? Color.accentColor : Color.clear,
-                            in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            in: RoundedRectangle(cornerRadius: Layout.controlRadius, style: .continuous))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

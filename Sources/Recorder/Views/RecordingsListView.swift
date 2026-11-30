@@ -24,7 +24,10 @@ struct RecordingsListView: View {
     /// оказывалась под ползунком. Ширина окна увеличена на столько же (RecorderApp/ContentView/
     /// WindowConfigurator: 380→396), поэтому контент визуально остаётся на месте, а скроллбар уходит
     /// правее в свою полосу.
-    private static let scrollerLane: CGFloat = 16
+    private static let scrollerLane = Layout.space4
+    /// Where a row's name starts: past the play button's column. Day headers and row dividers start
+    /// here too, so they line up with the names, not with the icons.
+    static let textInset = Layout.iconColumn + Layout.space2
 
     /// Заголовок для залипающего бара: текущий верхний день (или самый свежий, пока preference
     /// не сработал на старте).
@@ -35,7 +38,7 @@ struct RecordingsListView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Layout.titleSpacing) {
             HStack {
                 Text("Recent recordings")
                     .font(.headline)
@@ -50,7 +53,7 @@ struct RecordingsListView: View {
             }
 
             if app.recordings.isEmpty {
-                VStack(spacing: 8) {
+                VStack(spacing: Layout.space2) {
                     Image(systemName: "waveform")
                         .font(.system(size: 32))
                         .foregroundStyle(.secondary)
@@ -58,7 +61,7 @@ struct RecordingsListView: View {
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.vertical, 30)
+                .padding(.vertical, Layout.space6)
             } else {
                 // Залипающий бар дня закреплён СВЕРХУ ВСЕГДА через `.safeAreaInset` (не по порогу
                 // скролла — иначе у потолка мигало «исчез/появился»). safeAreaInset заодно сам
@@ -82,7 +85,7 @@ struct RecordingsListView: View {
                                                               minY: geo.frame(in: .named(Self.scrollSpace)).minY)])
                                     })
                                 if index < group.recordings.count - 1 {
-                                    Divider().opacity(0.4)
+                                    Divider().opacity(0.4).padding(.leading, Self.textInset)
                                 }
                             }
                         }
@@ -178,7 +181,7 @@ private struct DayHeaderLabel: View {
                    minHeight: RecordingsListView.dayHeaderHeight,
                    maxHeight: RecordingsListView.dayHeaderHeight,
                    alignment: .leading)
-            .padding(.horizontal, 4)
+            .padding(.leading, RecordingsListView.textInset)
     }
 }
 
@@ -192,7 +195,7 @@ private struct StickyDayHeader: View {
             .font(.caption)
             .fontWeight(.semibold)
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 4)
+            .padding(.leading, RecordingsListView.textInset)
             .frame(maxWidth: .infinity,
                    minHeight: RecordingsListView.dayHeaderHeight,
                    maxHeight: RecordingsListView.dayHeaderHeight,
@@ -246,7 +249,7 @@ private struct RecordingRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Layout.space2) {
             Button {
                 app.playback.toggle(recording,
                                     url: app.fileURL(for: recording),
@@ -254,7 +257,7 @@ private struct RecordingRow: View {
             } label: {
                 Image(systemName: isActivePlaying ? "pause.fill" : "play.fill")
                     .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 32, height: 32)   // увеличенная hit area
+                    .frame(width: Layout.iconColumn, height: Layout.iconColumn)   // увеличенная hit area
                     .contentShape(Rectangle())
                     .foregroundStyle(isActive ? Color.accentColor : .secondary)
             }
@@ -264,7 +267,7 @@ private struct RecordingRow: View {
             .accessibilityLabel(isActivePlaying ? "Pause" : "Play")
             .opacity(contentOpacity)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: Layout.noteSpacing) {
                 RecordingNameField(recording: recording)
                 Text("\(Self.dateString(recording.startedAt)) · \(Self.durationString(recording.duration))")
                     .font(.caption)
@@ -273,15 +276,18 @@ private struct RecordingRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .opacity(contentOpacity)
 
+            // Fixed columns: the badges and "⋯" stand in the same place in every row.
             VideoBadge(recording: recording)
+                .frame(width: Layout.iconColumn)
                 .opacity(contentOpacity)
 
             TranscriptBadge(recording: recording)
+                .frame(width: Layout.iconColumn)
                 .opacity(contentOpacity)
 
             trailingControl
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, Layout.rowPadding)
         .contextMenu { actionsMenuItems }
         .onDisappear { deleteTask?.cancel() }   // строка ушла из виду → отменяем отложенное удаление
     }
@@ -290,7 +296,7 @@ private struct RecordingRow: View {
     /// футпринте этой ширины: борд-лесс `Menu` на рантайме меряется по своему «идеалу», а не по
     /// ширине лейбла, поэтому без общего слота появление кольца сдвигало бы соседние бейджи
     /// (video/transcript). Слот делает футпринт постоянным — переключение не двигает строку.
-    private static let trailingSlot: CGFloat = 32
+    private static let trailingSlot = Layout.iconColumn
 
     /// Правый контрол: «⋯»-меню либо кольцо отсчёта удаления (когда `isPendingDelete`) — всегда
     /// в одном фиксированном слоте `trailingSlot`, поэтому переключение не двигает соседей.
