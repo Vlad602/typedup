@@ -146,7 +146,7 @@ pub fn windows_version() -> String {
     )
 }
 
-fn processor() -> String {
+pub(crate) fn processor() -> String {
     registry_text(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString")
         .map_or_else(|| "unknown".into(), |name| name.trim().to_string())
 }
@@ -157,6 +157,19 @@ fn avx2() -> &'static str {
     return if std::arch::is_x86_feature_detected!("avx2") { "yes" } else { "no" };
     #[cfg(not(target_arch = "x86_64"))]
     return "does not apply";
+}
+
+/// What the processor can do that whisper.cpp's speed hangs on (the transcription's log).
+pub(crate) fn cpu_features() -> String {
+    #[cfg(target_arch = "x86_64")]
+    return format!(
+        "AVX2 {}, FMA {}, AVX-512 {}",
+        avx2(),
+        if std::arch::is_x86_feature_detected!("fma") { "yes" } else { "no" },
+        if std::arch::is_x86_feature_detected!("avx512f") { "yes" } else { "no" }
+    );
+    #[cfg(not(target_arch = "x86_64"))]
+    return format!("{}, no AVX", std::env::consts::ARCH);
 }
 
 fn memory() -> u64 {

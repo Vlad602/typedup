@@ -46,8 +46,9 @@ const LINE_GAP: f64 = 1.5;
 
 // MARK: - The app's side
 
-/// Transcribes one recording in a worker and returns the text (empty: no speech).
-pub fn transcribe(model: &Path, audio: &Path) -> Result<String, String> {
+/// Transcribes one recording in a worker and returns the text (empty: no speech). `progress` hears the
+/// whole job's percent as the worker tells it.
+pub fn transcribe(model: &Path, audio: &Path, progress: impl Fn(u8) + Send + 'static) -> Result<String, String> {
     let out = std::env::temp_dir().join(format!("typedup-{}.txt", std::process::id()));
     let limit = time_limit(audio);
     let exe = std::env::current_exe().map_err(|e| format!("the transcription process did not start: {e}"))?;
@@ -69,15 +70,26 @@ pub fn transcribe(model: &Path, audio: &Path) -> Result<String, String> {
         None => log::warn!("[transcribe] no job object: the process is not tied to the app"),
     }
     log::info!("[transcribe] process {} started; time limit {} min", child.id(), limit.as_secs() / 60);
-    // Its lines, as they come (read to the end: a full pipe would stop it).
+    let started = Instant::now();
+    // Its lines, as they come (read to the end: a full pipe would stop it). Progress goes to the window,
+    // and into the log at each tenth.
     let lines = child.stderr.take().map(|stderr| {
         std::thread::spawn(move || {
+            let mut tenth = 0;
             for line in BufReader::new(stderr).split(b'\n').map_while(Result::ok) {
-                log::info!("[transcribe] {}", String::from_utf8_lossy(&line).trim_end());
+                let line = String::from_utf8_lossy(&line);
+                let Some((side, percent, overall)) = typedup_core::progress::parse(&line) else {
+                    log::info!("[transcribe] {}", line.trim_end());
+                    continue;
+                };
+                progress(overall);
+                if overall / 10 > tenth {
+                    tenth = overall / 10;
+                    log::info!("[transcribe] {overall}% ({side} side {percent}%) after {} s", started.elapsed().as_secs());
+                }
             }
         })
     });
-    let started = Instant::now();
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break Some(status),
@@ -198,6 +210,7 @@ fn transcribe_file(model: &Path, audio: &Path) -> Result<String, String> {
         call.talk_seconds(),
         started.elapsed().as_secs()
     );
+    eprintln!("audio: room {:.0} s, call {:.0} s", room.seconds(), call.seconds());
     if room.threshold.is_none() && call.threshold.is_none() {
         eprintln!("no speech on either track");
         return Ok(String::new());
@@ -212,7 +225,24 @@ fn transcribe_file(model: &Path, audio: &Path) -> Result<String, String> {
     let context = WhisperContext::new_with_params(model, settings).map_err(|e| format!("the speech model: {e}"))?;
     // At most 4, the rest stays for the call app and Windows.
     let threads = physical_cores().clamp(1, 4);
-    eprintln!("model loaded in {:.1} s; {threads} thread(s)", loading.elapsed().as_secs_f64());
+    eprintln!("model loaded in {:.1} s", loading.elapsed().as_secs_f64());
+    // Why it is as fast as it is: the numbers that decide the threads and the model.
+    eprintln!(
+        "machine: {}; {} core(s), {} logical; {}; {threads} thread(s)",
+        crate::diagnostics::processor(),
+        physical_cores(),
+        std::thread::available_parallelism().map_or(0, |n| n.get()),
+        crate::diagnostics::cpu_features()
+    );
+    eprintln!(
+        "model: {}, {} MB",
+        model.file_name().unwrap_or_default().to_string_lossy(),
+        std::fs::metadata(model).map_or(0, |m| m.len() / 1_000_000)
+    );
+    eprintln!("whisper.cpp: {}", whisper_rs::print_system_info().trim());
+    // The job's percent: each side read weighs its audio's length.
+    let total = [&room, &call].iter().filter(|s| s.threshold.is_some()).map(|s| s.seconds()).sum::<f64>();
+    let mut before = 0.0;
     let (mut lines, mut held, mut room_language) = (Vec::new(), None::<String>, None);
     for (name, side) in [("room", &mut room), ("call", &mut call)] {
         if side.threshold.is_none() {
@@ -221,7 +251,8 @@ fn transcribe_file(model: &Path, audio: &Path) -> Result<String, String> {
         }
         let (voted, language) = language(&context, side, name, held.as_deref(), threads);
         held = held.or(voted);
-        let (words, used) = recognize(&context, side, name, language.as_deref(), threads)?;
+        let (words, used) = recognize(&context, side, name, language.as_deref(), threads, (before, total))?;
+        before += side.seconds();
         if name == "room" {
             room_language = used;
         }
@@ -275,6 +306,7 @@ fn recognize(
     name: &str,
     language: Option<&str>,
     threads: usize,
+    (before, total): (f64, f64),
 ) -> Result<(Vec<Word>, Option<String>), String> {
     let mut state = context.create_state().map_err(|e| format!("the speech model: {e}"))?;
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 5 });
@@ -285,6 +317,17 @@ fn recognize(
     params.set_print_realtime(false);
     params.set_print_special(false);
     params.set_print_timestamps(false);
+    let seconds = side.seconds();
+    let (side_name, mut last) = (name.to_string(), None::<(i32, Instant)>);
+    // On each change, at most once a second (the last step always): the app reads it (`transcribe`).
+    params.set_progress_callback_safe(move |percent: i32| {
+        if last.is_some_and(|(p, at)| p == percent || (percent < 100 && at.elapsed() < Duration::from_secs(1))) {
+            return;
+        }
+        last = Some((percent, Instant::now()));
+        let overall = typedup_core::progress::overall(before, seconds, total, percent);
+        eprintln!("{}", typedup_core::progress::line(&side_name, percent.clamp(0, 100) as u8, overall));
+    });
     let started = Instant::now();
     state.full(params, &side.samples).map_err(|e| format!("{name}: {e}"))?;
     let used = whisper_rs::get_lang_str(state.full_lang_id_from_state()).map(str::to_string);
@@ -338,6 +381,8 @@ fn recognize(
         started.elapsed().as_secs(),
         used.as_deref().unwrap_or("?")
     );
+    let taken = started.elapsed().as_secs_f64();
+    eprintln!("{name} side: {seconds:.0} s of audio in {taken:.0} s, {:.2}× realtime", seconds / taken.max(0.001));
     Ok((words, used))
 }
 

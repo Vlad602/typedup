@@ -81,8 +81,8 @@ impl Updates {
         self.0.lock().unwrap().automatic = on;
     }
 
-    /// `can_restart`: no call is on (the Mac's `canRestartWhenAsked`).
-    pub fn line(&self, can_restart: bool) -> Line {
+    /// `waits`: what "Restart to Update" waits for, worded (`waits_for`; the Mac's `canRestartWhenAsked`).
+    pub fn line(&self, waits: Option<&'static str>) -> Line {
         let s = self.0.lock().unwrap();
         let again = if s.automatic { " Typed Up tries again by itself." } else { "" };
         let line = |title: String, detail: String, action: Option<&'static str>, button: Option<&'static str>| Line {
@@ -108,15 +108,15 @@ impl Updates {
             Status::Checking => working("Checking for updates…".into()),
             Status::Downloading(version) => working(format!("Downloading version {version}…")),
             Status::Ready(version, notes) => {
-                let when = if !can_restart {
-                    "It can be installed after the call."
+                let when = if let Some(waits) = waits {
+                    waits
                 } else if s.automatic {
                     "It installs itself when you are away from the computer, or now if you restart."
                 } else {
                     "It is installed when you restart Typed Up from here."
                 };
                 let detail = notes.iter().map(String::as_str).chain([when]).collect::<Vec<_>>().join(" ");
-                let (action, button) = if can_restart { (Some("restart"), Some("Restart to Update")) } else { (None, None) };
+                let (action, button) = if waits.is_none() { (Some("restart"), Some("Restart to Update")) } else { (None, None) };
                 line(format!("Version {version} is ready"), detail, action, button)
             }
             Status::Installing(version) => working(format!("Installing version {version}…")),
@@ -226,11 +226,21 @@ pub fn check_now(app: &AppHandle) {
     }
 }
 
+/// What an update waits for: a call or a recording, a transcription, the model's download — it
+/// would stop them (Mac invariant 19). None: it can go now.
+pub fn waits_for(app: &AppHandle) -> Option<&'static str> {
+    if crate::detect::in_call(app) {
+        return Some("It can be installed after the call.");
+    }
+    crate::transcription::update_waits(app)
+}
+
 /// Installs the downloaded version: the app quits here, Windows' installer starts it again —
 /// in the tray when nobody asked for it (`unnoticed`), with its window when someone did, as on the Mac.
 pub fn install_now(app: &AppHandle, unnoticed: bool) {
-    if crate::detect::in_call(app) {
-        return; // never during a call or a recording
+    if let Some(waits) = waits_for(app) {
+        log::info!("[update] not now: {waits}");
+        return; // never during a call, a recording or a transcription
     }
     let ready = {
         let s = app.state::<Updates>();

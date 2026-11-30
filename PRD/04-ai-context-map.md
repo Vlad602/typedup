@@ -354,6 +354,8 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      из Transcriber — окна для языка, голосование, галлюцинации, «Я»/«Me»;
                                      first_is_mix — какая крайняя дорожка микс (по звуку: у 0.1.0–0.1.1 и у
                                      новых записей Media Foundation перечисляет их в разном порядке)
+    src/progress.rs                  ход расшифровки: строка воркера `progress <side> <%> <% всего>` и её
+                                     разбор; % всего — стороны весят по длине своего звука (тесты)
     src/mp4.rs                       длина записи из заголовка .m4a (moov → mvhd), без чтения звука; у
                                      пишущейся ещё нет moov — её нет и в списке
     src/folders.rs                   папки записей (на Windows): каждая один раз (регистр букв и
@@ -408,7 +410,16 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
     src/worker.rs                    процесс расшифровки (= TranscriptionWorker, та же программа с
                                      --transcribe-worker): дорожки 2 и 3 через Media Foundation, Whisper на
                                      каждую сторону; у приложения — в Job Object (уходит с ним), приоритет
-                                     ниже обычного, строки журнала через stderr
+                                     ниже обычного, строки журнала через stderr. Ход: колбэк whisper.cpp →
+                                     строка `progress <side> <% стороны> <% всего>` (core progress.rs; при
+                                     перемене, не чаще раза в секунду, 100 — всегда); приложение её в лог не
+                                     пишет, а кладёт в State.progress и шлёт событие transcription-progress
+                                     {path, percent} — строка записи в главном окне «… · Transcribing: 45%»;
+                                     в лог — раз в 10 %: `[transcribe] 40% (call side 22%) after 512 s`.
+                                     Почему медленно — в логе каждого прогона: `audio: room … s, call … s`,
+                                     `machine: <процессор>; N core(s), M logical; AVX2/FMA/AVX-512; T
+                                     thread(s)`, `model: <файл>, … MB`, `whisper.cpp: <system info сборки>`,
+                                     в конце стороны `<side> side: A s of audio in B s, 0.64× realtime`
     src/models.rs                    модель речи (= ModelSetup): whisper.cpp large-v3-turbo q5_0, при запуске,
                                      с закреплённой ревизии; сохраняется только при совпадении SHA-256; нет
                                      сети — снова через 10 мин или по «Retry» в строке над списком; `line` —

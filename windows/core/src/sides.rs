@@ -154,6 +154,11 @@ impl Side {
     pub fn talk_seconds(&self) -> f64 {
         self.threshold.map_or(0, |t| self.levels.power.iter().filter(|&&p| p > t).count()) as f64 * FRAME_SECONDS
     }
+
+    /// The track's length: what Whisper reads, speech or not.
+    pub fn seconds(&self) -> f64 {
+        self.samples.len() as f64 / (PER_FRAME_16K as f64 / FRAME_SECONDS)
+    }
 }
 
 /// Halfway (in dB) between a track's noise floor and its speech level, or None when the track has
