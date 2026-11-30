@@ -485,7 +485,7 @@ main {
 }
 
 /* Two buttons side by side: the small gap of one group. */
-.setting-card > button + button {
+.setting-card > button:not([hidden]) + button {
     margin-left: calc(var(--space-2) - var(--space-4));
 }
 
