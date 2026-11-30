@@ -41,6 +41,7 @@ const icons = {
     queued: icon('<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>'),
     done: icon('<path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1Z"/><path d="M5 6.5h6M5 8.5h4"/>'),
     failed: icon('<path d="M8 2.5 14 13H2L8 2.5Z"/><path d="M8 6.5v3M8 11.2v.1"/>'),
+    transcribe: icon('<path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1Z"/><path d="M8 5.5v4M6 7.5h4"/>'),
 };
 
 let modelReady = false;
@@ -50,6 +51,9 @@ const badge = (row) => {
             return button('badge', 'Open transcription', icons.done, () => invoke('open_transcript', { path: row.path }));
         case 'failed':
             return button('badge badge-failed', 'Transcription failed. Click to retry.', icons.failed, () => invoke('retry_transcript', { path: row.path }), 'Retry transcription');
+        // Left for the person ("Transcribe automatically" off): a click queues it.
+        case 'none':
+            return button('badge', 'Transcribe', icons.transcribe, () => invoke('retry_transcript', { path: row.path }));
         case 'running':
             return element('span', { className: 'badge spinner', title: 'Transcribing', role: 'img', ariaLabel: 'Transcribing' });
         default: {

@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod audio;
+mod cleanup;
 mod detect;
 mod diagnostics;
 mod microphone;
@@ -127,6 +128,8 @@ fn main() {
             detect::stop_recording,
             detect::start_recording,
             settings::set_auto_capture,
+            settings::set_auto_transcribe,
+            settings::set_delete_after_days,
             settings::choose_recordings_folder,
             settings::use_default_folder,
             recordings::recordings,
@@ -214,6 +217,7 @@ fn main() {
             }
             updates::start(app.handle());
             detect::start(app.handle());
+            cleanup::start(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {

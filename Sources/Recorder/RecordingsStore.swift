@@ -252,6 +252,21 @@ final class RecordingsStore {
         }
     }
 
+    /// "Delete old recordings": every file of the recording that exists (video, transcript, audio
+    /// last) to the Trash, stopping at the first that does not go. True only when all of them went;
+    /// false leaves the entry in the list (`AppState.cleanUpOldRecordings`) — the audio last, so a
+    /// stop leaves the recording playable. All lie in one folder (invariant 9): a volume without a
+    /// Trash refuses the first, and nothing moves.
+    func trashAll(for recording: Recording) -> Bool {
+        let files = [videoURL(for: recording), transcriptURL(for: recording), fileURL(for: recording)]
+            .compactMap { $0 }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+        for file in files {
+            guard (try? FileManager.default.trashItem(at: file, resultingItemURL: nil)) != nil else { return false }
+        }
+        return true
+    }
+
     // MARK: - Naming
 
     /// "Meeting 2026-06-16, 14.30" — used as both the display name and the audio

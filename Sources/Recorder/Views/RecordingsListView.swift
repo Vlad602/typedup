@@ -333,6 +333,9 @@ private struct RecordingRow: View {
         Button { app.reveal(recording) } label: { Label("Show audio", systemImage: "folder") }
         Button { app.revealTranscript(recording) } label: { Label("Show text", systemImage: "text.bubble") }
             .disabled(!transcriptReady)
+        if app.transcriptStatus(for: recording) == .none {
+            Button { app.transcribe(recording) } label: { Label("Transcribe", systemImage: "plus.bubble") }
+        }
         Divider()
         Button(role: .destructive) { startPendingDelete() } label: { Label("Delete", systemImage: "trash") }
     }
@@ -429,7 +432,7 @@ private struct VideoBadge: View {
 
 /// Индикатор статуса транскрипции в строке записи. Когда транскрипт готов (`done`)
 /// — это кнопка: клик открывает `.txt`. При ошибке (`failed`) клик перезапускает.
-/// `queued`/`running` — пассивные индикаторы; `none` ничего не рисует.
+/// `queued`/`running` — пассивные индикаторы; `none` — кнопка «Transcribe» (ставит в очередь).
 private struct TranscriptBadge: View {
     @Environment(AppState.self) private var app
     let recording: Recording
@@ -437,7 +440,17 @@ private struct TranscriptBadge: View {
     var body: some View {
         switch app.transcriptStatus(for: recording) {
         case .none:
-            EmptyView()
+            // Not transcribed and not queued ("Transcribe automatically" off): a click queues it.
+            Button {
+                app.transcribe(recording)
+            } label: {
+                Image(systemName: "plus.bubble")
+                    .foregroundStyle(.secondary)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .help("Transcribe")
+            .accessibilityLabel("Transcribe")
         case .queued:
             Image(systemName: "clock")
                 .foregroundStyle(.secondary)
@@ -459,7 +472,7 @@ private struct TranscriptBadge: View {
             .accessibilityLabel("Open transcription")
         case .failed:
             Button {
-                app.retryTranscript(recording)
+                app.transcribe(recording)
             } label: {
                 Image(systemName: "exclamationmark.triangle")
                     .foregroundStyle(.orange)

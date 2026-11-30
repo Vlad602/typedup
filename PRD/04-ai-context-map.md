@@ -164,6 +164,7 @@ Sources/RecorderLogic/
   CallDebouncer.swift              чистый автомат детекта: started / quiet / resumed / ended по опросам с
                                    часами; stopGrace 30 c; другой источник при тишине → ended + started
   StoppedCall.swift                запись звонка остановлена вручную — помнится через перезапуск
+  OldRecordings.swift              «Delete old recordings»: какие записи старше 7/14/30/90 дней (чистая функция, cleanup-test)
                                    приложения: программа звонка + когда его видели в последний раз, в
                                    настройках (`stoppedCallSource`, `stoppedCallSeen`); тот же ли это
                                    звонок — по времени (reach 15 мин, atLaunch 20 с)
@@ -200,6 +201,7 @@ Sources/update-test/main.swift     проверки обновлений без 
                                    BundleSwap; с --release АРХИВ ВЕРСИЯ СБОРКА --like ПРИЛОЖЕНИЕ — ещё и
                                    UpdateBundle на настоящем пробном выпуске (чужая подпись, порча)
 Sources/call-debounce-test/main.swift  проверки CallDebouncer на тестовых часах и StoppedCall (swift run -c release call-debounce-test)
+Sources/cleanup-test/main.swift  проверки OldRecordings: граница возраста, исключения (swift run cleanup-test)
 Sources/RecorderTranscription/     таргет расшифровки (общий для приложения и transcript-test)
   Transcriber.swift                public actor: WhisperKit (ASR) + FluidAudio DiarizerManager. 3 дорожки →
                                    по сторонам (transcribeBySide), иначе декод→ASR→диаризация→склейка по
@@ -347,6 +349,8 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                    (CI проверяет dumpbin: ни msvcp, ни vcruntime)
   core/                            логика без Windows, перенесённая с Мака с теми же проверочными случаями:
     src/debounce.rs                  «затих ≠ кончился» (= CallDebouncer, все случаи call-debounce-test)
+    src/cleanup.rs                   «Delete old recordings»: какие записи старше возраста (= OldRecordings),
+                                     только с именем приложения (old_recordings → folders::app_named)
     src/sources.rs                   реестр источников (id и порядок Мака, имена exe), семья — по цепочке
                                      родителей, звонок = вход И выход у семьи
     src/transcript.rs                «кто что сказал» и текст .txt (= TranscriptCombiner, формат слово в слово)
@@ -412,7 +416,15 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
     src/transcription.rs             очередь расшифровки (= TranscriptionQueue): по одной, после записи и при
                                      запуске — записи без .txt во всех папках записей; .txt рядом с .m4a, целиком или никак; что
                                      идёт, что упало, что с моделью — State, о каждой перемене — событие
-                                     recordings-changed; «Retry» ставит упавшую снова
+                                     recordings-changed; «Retry» ставит упавшую снова, «Transcribe» —
+                                     оставленную («Transcribe automatically» выключен: add и left_over не
+                                     ставят; State.queued — что отправлено и не взято)
+    src/cleanup.rs                   «Delete old recordings»: при запуске и раз в час — .m4a из папок записей
+                                     с именем «Meeting YYYY-MM-DD, HH.MM[ (n)]» (folders::recording_name —
+                                     им же называет recorder.rs) старше возраста и их .txt в Recycle Bin (IFileOperation + OnlyToBin: удаление не в корзину отменяется; только если
+                                     корзина настоящего тома примет все файлы записи — checked, по
+                                     GetFinalPathNameByHandleW, не по тексту пути); не во время записи, не
+                                     queued/running, не восстановленные (Saved::trashed) (features §28)
     src/recordings.rs                список записей главного окна (= «Recent recordings»): папки записей и
                                      есть список (без recordings.json; recorder::folders — что в ходу, по
                                      умолчанию, выбранная и прежние), новые сверху, длина, статус .txt,
@@ -442,7 +454,9 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      с закреплённой ревизии; сохраняется только при совпадении SHA-256; нет
                                      сети — снова через 10 мин или по «Retry» в строке над списком; `line` —
                                      строка модели в Settings (слова Мака, `SpeechModelRow.line`), с тестом
-    src/settings.rs                  окно настроек, его команды, settings.json (что хранится между запусками:
+    src/settings.rs                  окно настроек, его команды, settings.json (пишется только через update —
+                                     загрузить, поменять, сохранить под одним замком; файл есть, но не
+                                     читается — update отказывает, а не пишет умолчания; что хранится между запусками:
                                      обновлять самому, автозахват, папка записей, past_folders — прежние
                                      выбранные, их записи остаются в списке); папка — IFileOpenDialog
 
@@ -1216,7 +1230,8 @@ that key»). После проверки — удалить ручки и зап
 выдуманных файлах (имя с исполняемого файла, bundle id в первых 4 КБ, 30 дней, 10 новейших, до 5 МБ).
 
 **Снимки окон без экрана:** `"Typed Up.app/Contents/MacOS/TypedUp" --self-test-snapshots ПАПКА` (основной
-экземпляр закрыть) — Settings (верх, середина — секция Transcripts — и низ), Acknowledgements, окно
+экземпляр закрыть) — Settings (верх, середина — секция Transcripts — и низ), `transcript-options-*`
+(«Transcribe automatically» выключен, «Delete old recordings» включён на 7 днях, 3 записи), Acknowledgements, окно
 знакомства (в том числе `welcome-*-audio-denied` — системный звук выключен — и `-audio-asking` — вопрос
 macOS на экране) и окно выбора экрана без разрешения на запись экрана (`screen-permission-*`: не
 спрашивали, отправили в System Settings, включено — нужен перезапуск; с разрешением это окно не
@@ -1438,6 +1453,15 @@ tail -50 ~/Library/Logs/"Typed Up"/typedup.log
   сказано, что их нет.
 - Не менять то, что приложение отправляет в сеть, не поправив текст о конфиденциальности: там обещано,
   что обращений три и что новое будет сначала написано на этой странице.
+- Не удалять записи насовсем и не расширять «Delete old recordings» за свои записи (features §28): только
+  Корзина / Recycle Bin (на Windows — только когда корзина настоящего тома файла его примет,
+  `cleanup::checked`; диск не брать из текста пути (junction, `subst`); не открывать файл сквозь ссылку и
+  не отправлять в корзину найденный по ссылке путь: только путь из списка, совпавший с путём от Windows
+  (`folders::same_place`), без reparse point и с одним именем; не
+  возвращать `FOF_WANTNUKEWARNING`: из фонового потока это вопрос каждый час или удаление насовсем), только записи из `recordings.json` /
+  `.m4a` в папках записей с именем приложения (`folders::app_named`) и их `.txt`; имя новой записи на
+  Windows — только через `folders::recording_name`, иначе очистка перестанет её узнавать; не трогать идущую, удержанную, расшифровываемую и ждущую в очереди.
+  Не запускать очистку в пробном запуске (`SelfTest.isRunning`): он работает с настоящим списком.
 - Не загружать модели при запуске «на всякий случай», не держать их, когда расшифровывать нечего, и не
   грузить модель имён рядом с моделями речи (#26). Меняешь, когда модели живут, — перемерь и сверь
   расшифровки на коротких звонках.

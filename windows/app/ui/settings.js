@@ -18,6 +18,14 @@ async function draw() {
     // No value = the bar that does not know how far it is.
     if (m.percent === null) $('model-progress').removeAttribute('value'); else $('model-progress').value = m.percent;
     $('model-retry').hidden = !m.failed;
+    $('auto-transcribe').checked = s.auto_transcribe;
+    const days = s.delete_after_days;
+    $('delete-old').checked = days !== null;
+    $('delete-after').hidden = days === null;
+    if (days !== null) $('delete-after').value = String(days);
+    const due = days === null || s.delete_due_now === 0 ? ''
+        : ` ${s.delete_due_now === 1 ? '1 recording is' : `${s.delete_due_now} recordings are`} that old now: they go within the hour.`;
+    $('delete-note').textContent = `Moves recordings and transcripts older than ${days ?? 7} days to the Recycle Bin.${due}`;
     const u = s.update;
     $('update-title').textContent = u.title;
     const checked = u.checked
@@ -45,6 +53,12 @@ const folderChange = (command) => {
 $('change-folder').addEventListener('click', () => folderChange('choose_recordings_folder'));
 $('use-default').addEventListener('click', () => folderChange('use_default_folder'));
 $('model-retry').addEventListener('click', () => invoke('retry_model'));
+$('auto-transcribe').addEventListener('change', (e) =>
+    invoke('set_auto_transcribe', { on: e.target.checked }).finally(draw));
+$('delete-old').addEventListener('change', (e) =>
+    invoke('set_delete_after_days', { days: e.target.checked ? 7 : null }).finally(draw));
+$('delete-after').addEventListener('change', (e) =>
+    invoke('set_delete_after_days', { days: Number(e.target.value) }).finally(draw));
 $('update-button').addEventListener('click', () => action && invoke('update_action', { action }));
 // Diagnostics: Windows' own save dialog; the line under it says where it went, or why not.
 $('save-diagnostics').addEventListener('click', async () => {

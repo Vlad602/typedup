@@ -62,6 +62,25 @@ final class AppState {
         }
     }
 
+    /// A finished recording goes to the transcription queue by itself (and the launch's backfill
+    /// runs). Off: it waits for "Transcribe" in its row, and stays so after the switch is back on
+    /// (`Recording.transcribeWhenAsked`). Transcribing keeps the processor busy for a while.
+    var autoTranscribe: Bool {
+        didSet {
+            UserDefaults.standard.set(autoTranscribe, forKey: Self.autoTranscribeKey)
+            Log.app.notice("transcribe automatically: \(self.autoTranscribe ? "on" : "off", privacy: .public)")
+        }
+    }
+
+    /// "Delete old recordings": recordings that started more than this many days ago go to the
+    /// Trash (`cleanUpOldRecordings`, at launch and every hour). 0 = off (the default).
+    var deleteOldAfterDays: Int {
+        didSet {
+            UserDefaults.standard.set(deleteOldAfterDays, forKey: Self.deleteOldKey)
+            Log.app.notice("delete old recordings: \(self.deleteOldAfterDays == 0 ? "off" : "after \(self.deleteOldAfterDays) days", privacy: .public)")
+        }
+    }
+
     // Device UID for local (mic) capture; nil = system default input.
     var selectedMicrophoneUID: String? {
         didSet {
@@ -212,6 +231,8 @@ final class AppState {
     private static let detectAppsKey = "detectMeetingApps"
     private static let detectBrowsersKey = "detectBrowserMeetings"
     private static let microphoneKey = "selectedMicrophoneUID"
+    private static let autoTranscribeKey = "autoTranscribe"
+    private static let deleteOldKey = "deleteOldRecordingsAfterDays"
     private static let loginItemOfferedKey = "openAtLoginOffered"
     nonisolated static let ownerNameKey = "ownerName"
     nonisolated static let findsNamesKey = "namesInTranscripts"
@@ -229,6 +250,8 @@ final class AppState {
         detectMeetingApps = (UserDefaults.standard.object(forKey: Self.detectAppsKey) as? Bool) ?? true
         detectBrowserMeetings = (UserDefaults.standard.object(forKey: Self.detectBrowsersKey) as? Bool) ?? true
         selectedMicrophoneUID = UserDefaults.standard.string(forKey: Self.microphoneKey)
+        autoTranscribe = (UserDefaults.standard.object(forKey: Self.autoTranscribeKey) as? Bool) ?? true
+        deleteOldAfterDays = UserDefaults.standard.integer(forKey: Self.deleteOldKey)
         ownerName = UserDefaults.standard.string(forKey: Self.ownerNameKey) ?? ""
         findsNames = Self.findsNamesNow
         Log.app.notice("""
@@ -265,8 +288,12 @@ final class AppState {
         // (old recordings + just-recovered orphans). This also caches "done" for
         // already-transcribed recordings up front, so `transcriptStatus(for:)` never
         // falls back to a synchronous FileManager check while the list scrolls.
+        // "Transcribe automatically" off, or a recording made while it was: left for "Transcribe" —
+        // unless "Transcribe" was clicked before the last quit (`transcribeWhenAsked == false`).
         for rec in recordings {
-            transcriptStatus[rec.id] = store.transcriptExists(for: rec) ? .done : .queued
+            let wanted = rec.transcribeWhenAsked == false || (autoTranscribe && rec.transcribeWhenAsked == nil)
+            transcriptStatus[rec.id] = store.transcriptExists(for: rec) ? .done
+                : wanted ? .queued : TranscriptStatus.none
         }
         let backfillJobs = recordings
             .filter { transcriptStatus[$0.id] == .queued }
@@ -341,7 +368,84 @@ final class AppState {
 
         license.onLicensed = { [weak self] in self?.licenseEntered() }
         license.start()
+
+        // "Delete old recordings": now, then every hour. Never in a dev run (it uses the real list).
+        if !SelfTest.isRunning {
+            cleanUpOldRecordings()
+            cleanupTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.cleanUpOldRecordings() }
+            }
+        }
     }
+
+    // MARK: - Delete old recordings
+
+    private var cleanupTimer: Timer?
+
+    /// The recordings "Delete old recordings" would move now: older than the chosen age, and none
+    /// being transcribed, waiting for it or playing. Only entries of the list (`recordings.json`):
+    /// the recording going on and the audio held after a call went quiet are not in it yet. Only
+    /// ones whose audio is there right now (a folder on a disk not plugged in is passed over, not
+    /// dropped from the list), and none the cleanup trashed before and the owner put back.
+    func oldRecordingsDue(now: Date = Date()) -> [Recording] {
+        let keep = Set(recordings.map(\.id).filter { id in
+            switch transcriptStatus[id] {
+            case .queued, .running: return true
+            default: return id == playback.activeID
+            }
+        })
+        let ids = OldRecordings.due(recordings.map { (id: $0.id, startedAt: $0.startedAt) },
+                                    days: deleteOldAfterDays, now: now, keep: keep)
+        let trashed = Self.trashedByCleanup
+        return ids.compactMap { id in recordings.first { $0.id == id } }.filter { recording in
+            guard let size = audioSize(recording) else { return false }
+            return !OldRecordings.wasTrashed(path: store.fileURL(for: recording).path, size: size, in: trashed)
+        }
+    }
+
+    /// The audio's size, or nil when it is not there now.
+    private func audioSize(_ recording: Recording) -> Int64? {
+        let path = store.fileURL(for: recording).path
+        return (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?.int64Value
+    }
+
+    /// Moves the old recordings (audio, transcript, video) to the Trash; logs how many, no names.
+    /// A recording leaves the list only when every file of it went (`RecordingsStore.trashAll`):
+    /// nothing is ever removed for good, and nothing is left on disk without its entry.
+    func cleanUpOldRecordings() {
+        guard deleteOldAfterDays != 0, !heldForSnapshot else { return }
+        let now = Date()
+        let due = oldRecordingsDue(now: now)
+        var moved = Set<UUID>()
+        var trashed = OldRecordings.pruned(Self.trashedByCleanup, now: now)
+        for recording in due {
+            let path = store.fileURL(for: recording).path
+            guard let size = audioSize(recording) else { continue }
+            playback.stopIfActive(recording.id)
+            if store.trashAll(for: recording) {
+                moved.insert(recording.id)
+                transcriptStatus[recording.id] = nil
+                trashed.append(.init(path: path, size: size, at: now))
+            }
+        }
+        Self.trashedByCleanup = trashed
+        if !moved.isEmpty {
+            recordings.removeAll { moved.contains($0.id) }
+            saveList(recordings)
+        }
+        Log.app.notice("old recordings (older than \(self.deleteOldAfterDays) days): \(moved.count) moved to the Trash\(due.count > moved.count ? ", \(due.count - moved.count) could not be (kept in the list)" : "", privacy: .public)")
+    }
+
+    /// What the cleanup moved to the Trash (`OldRecordings.Trashed`), so a file put back is not
+    /// trashed again. Kept in the settings, at most `OldRecordings.rememberDays` old.
+    private static var trashedByCleanup: [OldRecordings.Trashed] {
+        get {
+            UserDefaults.standard.data(forKey: trashedKey)
+                .flatMap { try? JSONDecoder().decode([OldRecordings.Trashed].self, from: $0) } ?? []
+        }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: trashedKey) }
+    }
+    private static let trashedKey = "deleteOldRecordingsTrashed"
 
     // MARK: - Derived UI text
 
@@ -486,7 +590,8 @@ final class AppState {
         let duration = max(0, currentRecordedTime() - dropped)
         let recording = Recording(name: name, fileName: fileName, startedAt: startedAt,
                                   duration: duration, videoFileName: videoName,
-                                  folderPath: currentFolder?.path)
+                                  folderPath: currentFolder?.path,
+                                  transcribeWhenAsked: autoTranscribe ? nil : true)
 
         Log.record.notice("recording stopped: id=\(recording.id.uuidString, privacy: .public), \(Int(duration))s, \(userInitiated ? "by user" : "auto", privacy: .public)\(videoName != nil ? ", with video" : "", privacy: .public)")
 
@@ -495,10 +600,12 @@ final class AppState {
         recordings = updated
         saveList(updated)
 
-        // Kick off background transcription of the finished file.
-        transcriptStatus[recording.id] = .queued
-        let job = makeTranscriptionJob(for: recording)
-        Task { [transcriptionQueue] in await transcriptionQueue?.enqueue(job) }
+        // Kick off background transcription of the finished file, or leave it for "Transcribe".
+        if autoTranscribe {
+            retryTranscript(recording)
+        } else {
+            transcriptStatus[recording.id] = TranscriptStatus.none
+        }
 
         self.recorder = nil
         screenRecorder = nil
@@ -692,6 +799,17 @@ final class AppState {
         transcriptStatus[recording.id] = .queued
         let job = makeTranscriptionJob(for: recording)
         Task { [transcriptionQueue] in await transcriptionQueue?.enqueue(job) }
+    }
+
+    /// "Transcribe" / "Retry" clicked in a row: queued, and remembered in the list, so a quit before
+    /// its turn queues it again at the next launch even with "Transcribe automatically" off.
+    func transcribe(_ recording: Recording) {
+        if let idx = recordings.firstIndex(where: { $0.id == recording.id }),
+           recordings[idx].transcribeWhenAsked != false, !autoTranscribe || recordings[idx].transcribeWhenAsked == true {
+            recordings[idx].transcribeWhenAsked = false
+            saveList(recordings)
+        }
+        retryTranscript(recording)
     }
 
     // MARK: - Setup: permissions and speech models
