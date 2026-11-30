@@ -106,7 +106,7 @@ enum SelfTest {
         let views: [(name: String, view: AnyView)] = [
             ("settings", AnyView(SettingsView())),
             // Settings → Transcripts below the fold, both switches as a tester would set them.
-            ("settings-transcripts", AnyView(Form {
+            ("transcript-options", AnyView(Form {
                 Section("Transcripts") {
                     TranscriptOptionsRows(autoTranscribe: .constant(false), deleteAfterDays: .constant(7), dueNow: 3)
                 }

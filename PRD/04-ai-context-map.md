@@ -1187,7 +1187,8 @@ that key»). После проверки — удалить ручки и зап
 выдуманных файлах (имя с исполняемого файла, bundle id в первых 4 КБ, 30 дней, 10 новейших, до 5 МБ).
 
 **Снимки окон без экрана:** `"Typed Up.app/Contents/MacOS/TypedUp" --self-test-snapshots ПАПКА` (основной
-экземпляр закрыть) — Settings (верх, середина — секция Transcripts — и низ), Acknowledgements, окно
+экземпляр закрыть) — Settings (верх, середина — секция Transcripts — и низ), `transcript-options-*`
+(«Transcribe automatically» выключен, «Delete old recordings» включён на 7 днях, 3 записи), Acknowledgements, окно
 знакомства (в том числе `welcome-*-audio-denied` — системный звук выключен — и `-audio-asking` — вопрос
 macOS на экране) и окно выбора экрана без разрешения на запись экрана (`screen-permission-*`: не
 спрашивали, отправили в System Settings, включено — нужен перезапуск; с разрешением это окно не
