@@ -65,6 +65,8 @@ pub struct Side {
     pub samples: Vec<f32>,
     /// Above it a frame counts as speech; None: no speech on this track. Set by `finish`.
     pub threshold: Option<f32>,
+    /// After `shorten`: where each kept stretch starts, (in `samples`, in the track), in samples.
+    map: Vec<(usize, usize)>,
     taps: Vec<f32>,
     /// The last input samples the filter still needs, then the new ones.
     history: Vec<f32>,
@@ -96,6 +98,7 @@ impl Side {
             levels: Levels::default(),
             samples: Vec::new(),
             threshold: None,
+            map: Vec::new(),
             taps: taps.into_iter().map(|t| t as f32).collect(),
             history: vec![0.0; TAPS - 1],
             next: TAPS - 1,
@@ -150,12 +153,46 @@ impl Side {
         out
     }
 
+    /// Drops the side's long silences: Whisper reads its speech with a second of what surrounds it,
+    /// in order. Each side is quiet while the other one talks, and every 30 s Whisper reads costs a
+    /// pass of the model, silence or not. In place: no second copy of the track. `track_time` puts
+    /// Whisper's times back on the track; `has_speech` and `talk_seconds` still read the whole track.
+    pub fn shorten(&mut self) {
+        const PAD: usize = 100; // frames: 1 s each way, so a pause under 2 s stays whole
+        let Some(t) = self.threshold else { return };
+        let n = self.levels.power.len();
+        let mut keep = vec![false; n];
+        for (f, _) in self.levels.power.iter().enumerate().filter(|&(_, &p)| p > t) {
+            keep[f.saturating_sub(PAD)..=(f + PAD).min(n - 1)].fill(true);
+        }
+        let mut written = 0;
+        for f in (0..n).filter(|&f| keep[f]) {
+            let a = (f * PER_FRAME_16K).min(self.samples.len());
+            let b = (a + PER_FRAME_16K).min(self.samples.len());
+            if f == 0 || !keep[f - 1] {
+                self.map.push((written, a));
+            }
+            self.samples.copy_within(a..b, written); // written <= a: frames only ever move back
+            written += b - a;
+        }
+        self.samples.truncate(written);
+        self.samples.shrink_to_fit();
+    }
+
+    /// A time in what Whisper read (seconds) on the whole track; unchanged before `shorten`.
+    pub fn track_time(&self, t: f64) -> f64 {
+        let rate = PER_FRAME_16K as f64 / FRAME_SECONDS;
+        let at = t.max(0.0) * rate;
+        let i = self.map.partition_point(|&(short, _)| short as f64 <= at).saturating_sub(1);
+        self.map.get(i).map_or(t, |&(short, track)| (track as f64 + at - short as f64) / rate)
+    }
+
     /// Seconds of speech, for the log.
     pub fn talk_seconds(&self) -> f64 {
         self.threshold.map_or(0, |t| self.levels.power.iter().filter(|&&p| p > t).count()) as f64 * FRAME_SECONDS
     }
 
-    /// The track's length: what Whisper reads, speech or not.
+    /// What Whisper reads: the whole track, or after `shorten` its speech.
     pub fn seconds(&self) -> f64 {
         self.samples.len() as f64 / (PER_FRAME_16K as f64 / FRAME_SECONDS)
     }
@@ -231,6 +268,14 @@ pub fn vote(detected: &[(String, f32)]) -> (Option<String>, String) {
         return (None, format!("windows disagree ({})", all.join(", ")));
     }
     (Some(winner.to_string()), format!("locked {winner} ({n}/{total} windows, p={p:.2})"))
+}
+
+/// Enough probes to stop: every window so far sure (0.8 or more) of one language, and either two of
+/// them or one that agrees with the other side. Each probe is a pass of the model's encoder, and most
+/// calls keep one language; `vote` then holds the same language the remaining windows would rarely change.
+pub fn settled(detected: &[(String, f32)], other: Option<&str>) -> bool {
+    let Some((first, _)) = detected.first() else { return false };
+    detected.iter().all(|(l, p)| l == first && *p >= 0.8) && (detected.len() >= 2 || other == Some(first.as_str()))
 }
 
 /// Phrases Whisper writes over silence and noise (from subtitle credits it learned on), matched in
@@ -322,6 +367,33 @@ mod tests {
         // Only noise; and digital silence with a quiet hum: no speech.
         assert!(side(&[noise.clone(), noise]).threshold.is_none());
         assert!(side(&[vec![0.0; 48_000 * 10], tone(300.0, 2.0, 0.0001)]).threshold.is_none());
+    }
+
+    #[test]
+    fn long_silences_are_dropped_and_times_go_back_on_the_track() {
+        // Talk at 10–12 s and 40–41 s of a minute of room noise.
+        let noise = |s: f64| -> Vec<f32> { (0..(s * 48_000.0) as usize).map(|i| if i % 2 == 0 { 0.0003 } else { -0.0003 }).collect() };
+        let mut s = side(&[noise(10.0), tone(300.0, 2.0, 0.1), noise(28.0), tone(300.0, 1.0, 0.1), noise(19.0)]);
+        assert_eq!(s.track_time(5.0), 5.0, "not shortened yet");
+        s.shorten();
+        // Each talk ±1 s: 4 s and 3 s.
+        assert!((s.seconds() - 7.0).abs() < 0.05, "{}", s.seconds());
+        assert!((s.track_time(0.0) - 9.0).abs() < 0.02);
+        assert!((s.track_time(2.0) - 11.0).abs() < 0.02, "inside the first stretch");
+        assert!((s.track_time(5.0) - 40.0).abs() < 0.02, "1 s into the second stretch");
+        assert!(s.has_speech(40.2, 40.5), "the whole track still decides what is speech");
+    }
+
+    #[test]
+    fn probing_stops_once_the_language_is_clear() {
+        let ru = |p: f32| ("ru".to_string(), p);
+        assert!(!settled(&[], Some("ru")));
+        assert!(!settled(&[ru(0.95)], None), "one window alone");
+        assert!(settled(&[ru(0.95)], Some("ru")), "agrees with the other side");
+        assert!(!settled(&[ru(0.95)], Some("en")));
+        assert!(settled(&[ru(0.9), ru(0.85)], None));
+        assert!(!settled(&[ru(0.9), ru(0.6)], None), "one unsure window");
+        assert!(!settled(&[ru(0.9), ("en".to_string(), 0.9)], None), "they disagree");
     }
 
     #[test]

@@ -358,6 +358,8 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
     src/transcript.rs                «кто что сказал» и текст .txt (= TranscriptCombiner, формат слово в слово)
     src/sides.rs                     стороны звонка (= CallSides): уровень по 10 мс, порог речи, 48 → 16 кГц;
                                      из Transcriber — окна для языка, голосование, галлюцинации, «Я»/«Me»;
+                                     shorten/track_time — Whisper читает речь без долгой тишины, времена
+                                     возвращаются на всю дорожку; settled — когда хватит окон для языка;
                                      first_is_mix — какая крайняя дорожка микс (по звуку: у 0.1.0–0.1.1 и у
                                      новых записей Media Foundation перечисляет их в разном порядке)
     src/progress.rs                  ход расшифровки: строка воркера `progress <side> <%> <% всего>` и её

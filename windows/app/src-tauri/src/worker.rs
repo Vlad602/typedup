@@ -22,7 +22,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use typedup_core::sides::{first_is_mix, is_hallucination, owner_label, probe_windows, vote, Levels, Side};
+use typedup_core::sides::{first_is_mix, is_hallucination, owner_label, probe_windows, settled, vote, Levels, Side};
 use typedup_core::transcript::{interleave, render, side_lines, Word};
 use whisper_rs::{DtwMode, DtwModelPreset, DtwParameters, FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 use windows::core::{Interface, GUID, HSTRING, PCWSTR};
@@ -283,17 +283,28 @@ fn transcribe_file(model: &Path, audio: &Path) -> Result<String, String> {
         std::fs::metadata(model).map_or(0, |m| m.len() / 1_000_000)
     );
     eprintln!("whisper.cpp: {}", whisper_rs::print_system_info().trim());
-    // The job's percent: each side read weighs its audio's length.
-    let total = [&room, &call].iter().filter(|s| s.threshold.is_some()).map(|s| s.seconds()).sum::<f64>();
-    let mut before = 0.0;
-    let (mut lines, mut held, mut room_language) = (Vec::new(), None::<String>, None);
-    for (name, side) in [("room", &mut room), ("call", &mut call)] {
+    // The language first, on the whole track (`speech_only`); then each side loses its long silences.
+    let (mut languages, mut held) = ([None, None], None::<String>);
+    for ((name, side), chosen) in [("room", &mut room), ("call", &mut call)].into_iter().zip(&mut languages) {
         if side.threshold.is_none() {
-            eprintln!("{name}: no speech on its track");
             continue;
         }
         let (voted, language) = language(&context, side, name, held.as_deref(), threads);
         held = held.or(voted);
+        *chosen = language;
+        let whole = side.seconds();
+        side.shorten();
+        eprintln!("{name}: Whisper reads {:.0} s of {whole:.0} s (long silences dropped)", side.seconds());
+    }
+    // The job's percent: each side read weighs its audio's length.
+    let total = [&room, &call].iter().filter(|s| s.threshold.is_some()).map(|s| s.seconds()).sum::<f64>();
+    let mut before = 0.0;
+    let (mut lines, mut room_language) = (Vec::new(), None);
+    for ((name, side), language) in [("room", &mut room), ("call", &mut call)].into_iter().zip(languages) {
+        if side.threshold.is_none() {
+            eprintln!("{name}: no speech on its track");
+            continue;
+        }
         let (words, used) = recognize(&context, side, name, language.as_deref(), threads, (before, total))?;
         before += side.seconds();
         if name == "room" {
@@ -325,6 +336,9 @@ fn language(context: &WhisperContext, side: &Side, name: &str, other: Option<&st
                 if let (Some(code), Some(&p)) = (whisper_rs::get_lang_str(id), probabilities.get(id as usize)) {
                     detected.push((code.to_string(), p));
                 }
+            }
+            if settled(&detected, other) {
+                break;
             }
         }
     }
@@ -377,7 +391,8 @@ fn recognize(
     let end_of_text = context.token_eot();
     let (mut words, mut dropped) = (Vec::new(), 0);
     for segment in state.as_iter() {
-        let (start, end) = (segment.start_timestamp() as f64 / 100.0, segment.end_timestamp() as f64 / 100.0);
+        // Times on the whole track: Whisper read it without its long silences (`Side::shorten`).
+        let (start, end) = (side.track_time(segment.start_timestamp() as f64 / 100.0), side.track_time(segment.end_timestamp() as f64 / 100.0));
         // Tokens into words: a token that starts with a space starts a word. Bytes first — a letter
         // can be split between two tokens.
         let mut pieces: Vec<(Vec<u8>, f64, f64)> = Vec::new();
@@ -390,7 +405,7 @@ fn recognize(
             let data = token.token_data();
             // DTW's time is where the token is said; without it, whisper.cpp's own estimate.
             let (t0, t1) = if data.t_dtw >= 0 { (data.t_dtw, data.t_dtw) } else { (data.t0, data.t1) };
-            let (t0, t1) = (t0 as f64 / 100.0, t1 as f64 / 100.0);
+            let (t0, t1) = (side.track_time(t0 as f64 / 100.0), side.track_time(t1 as f64 / 100.0));
             match pieces.last_mut() {
                 Some(word) if !bytes.starts_with(b" ") => {
                     word.0.extend_from_slice(bytes);
