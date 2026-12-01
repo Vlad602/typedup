@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "vulkan/vulkan-1.dll": "vulkan-1.dll",
+      "vulkan/VulkanRT-License.txt": "vulkan-1-LICENSE.txt"
+    }
+  }
+}

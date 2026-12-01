@@ -12,3 +12,5 @@ Recorder.zip
 # Rust build output and Tauri-generated schemas (windows/app)
 /windows/target/
 /windows/app/src-tauri/gen/
+# Vulkan's loader and its license, put there by CI for the x64 installer (tauri.vulkan.conf.json)
+/windows/app/src-tauri/vulkan/

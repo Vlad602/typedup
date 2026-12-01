@@ -23,7 +23,8 @@ windows = { version = "0.62", features = ["Win32_Media_Audio", "Win32_System_Com
 # #[implement] (audio.rs: the process loopback's completion handler) names this crate directly.
 windows-core = "0.62"
 # Speech recognition (worker.rs): whisper.cpp, built from source by CMake (Arm64: windows/.cargo/config.toml).
-whisper-rs = "0.16"
+# raw-api: ggml's list of devices, to say which graphics card it runs on.
+whisper-rs = { version = "0.16", features = ["raw-api"] }
 # The speech model's download (models.rs): the HTTP client and TLS the updater already brings.
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
@@ -31,3 +32,9 @@ sha2 = "0.10"
 # GetLastInputInfo: an update installs when the person has been away a minute, as on the Mac;
 # ShellExecuteW: a transcript opens as by a double-click (recordings.rs).
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_System_Registry", "Win32_System_ProcessStatus", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+# x64: also on a graphics card (Vulkan; worker.rs, and on the processor when that fails). Its loader,
+# vulkan-1.dll, comes with the installer (tauri.vulkan.conf.json) and is delay-loaded
+# (windows/.cargo/config.toml): the app starts even without it, only the worker ever loads it.
+[target.'cfg(target_arch = "x86_64")'.dependencies]
+whisper-rs = { version = "0.16", features = ["raw-api", "vulkan"] }
