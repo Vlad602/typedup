@@ -339,6 +339,10 @@ private struct RecordingRow: View {
         Button { app.reveal(recording) } label: { Label("Show audio", systemImage: "folder") }
         Button { app.revealTranscript(recording) } label: { Label("Show text", systemImage: "text.bubble") }
             .disabled(!transcriptReady)
+        Button {
+            app.copyTranscript(recording, heading: "\(recording.name)\n\(Self.dateString(recording.startedAt)) · \(Self.durationString(recording.duration))")
+        } label: { Label("Copy text", systemImage: "doc.on.doc") }
+            .disabled(!transcriptReady)
         if app.transcriptStatus(for: recording) == .none {
             Button { app.transcribe(recording) } label: { Label("Transcribe", systemImage: "plus.bubble") }
         }

@@ -134,6 +134,7 @@ fn main() {
             settings::use_default_folder,
             recordings::recordings,
             recordings::open_transcript,
+            recordings::transcript_text,
             recordings::retry_transcript,
             recordings::retry_model,
             recordings::open_recordings_folder,

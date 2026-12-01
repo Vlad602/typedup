@@ -792,6 +792,17 @@ final class AppState {
     }
 
     func revealTranscript(_ recording: Recording) { store.revealTranscript(recording) }
+
+    /// «Copy text»: the transcript with what it is on top (name, when, how long), ready to paste into
+    /// a chat with an AI.
+    func copyTranscript(_ recording: Recording, heading: String) {
+        guard let text = try? String(contentsOf: store.transcriptURL(for: recording), encoding: .utf8) else {
+            NSSound.beep()
+            return
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("\(heading)\n\n\(text)", forType: .string)
+    }
     func openTranscript(_ recording: Recording) { store.openTranscript(recording) }
 
     /// Re-queue a recording for transcription (used for "Transcribe now" / retry).
