@@ -314,6 +314,25 @@ pub fn owner_label(language: Option<&str>) -> &'static str {
     LABELS.iter().find(|(code, _)| Some(*code) == language.as_deref()).map_or("Me", |(_, label)| label)
 }
 
+/// "Vocabulary" from Settings as Whisper's prompt: one list, a comma between the words however they
+/// were typed (lines or commas), without control characters (a command line and C can't carry them),
+/// whole words up to 500 characters: Whisper keeps only about 220 tokens of a prompt, and a command line
+/// has its limit too.
+pub fn prompt(vocabulary: &str) -> String {
+    const MOST: usize = 500;
+    let mut list = String::new();
+    let words = vocabulary.split(|c: char| c == ',' || c.is_control()).map(str::trim).filter(|w| !w.is_empty());
+    for word in words {
+        let separator = if list.is_empty() { "" } else { ", " };
+        if list.chars().count() + separator.len() + word.chars().count() > MOST {
+            break;
+        }
+        list.push_str(separator);
+        list.push_str(word);
+    }
+    list
+}
+
 fn rms(samples: &[f32]) -> f32 {
     if samples.is_empty() {
         return 0.0;
@@ -440,5 +459,14 @@ mod tests {
         assert_eq!(owner_label(Some("EN")), "Me");
         assert_eq!(owner_label(Some("xx")), "Me");
         assert_eq!(owner_label(None), "Me");
+    }
+
+    #[test]
+    fn prompt_is_one_list() {
+        assert_eq!(prompt(" Acme ,Kubernetes\r\n\nOlena Petrenko,\t, "), "Acme, Kubernetes, Olena Petrenko");
+        assert_eq!(prompt("a\0b"), "a, b");
+        assert_eq!(prompt(" \n , "), "");
+        let long = prompt(&"Кvitka, ".repeat(100));
+        assert!(long.chars().count() <= 500 && long.ends_with("Кvitka"), "cut at a whole word: {long}");
     }
 }

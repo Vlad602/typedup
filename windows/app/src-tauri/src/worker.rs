@@ -54,18 +54,20 @@ const LINE_GAP: f64 = 1.5;
 /// Transcribes one recording in a worker and returns the text (empty: no speech). `progress` hears the
 /// whole job's percent as the worker tells it; `call_on`: a call or a recording is on (the worker then
 /// gives way to it). On a graphics card when there is one; failed there (a driver, its memory), the
-/// same recording again on the processor.
+/// same recording again on the processor. `prompt`: the words from Settings for Whisper
+/// (`sides::prompt`), or empty.
 pub fn transcribe(
     model: &Path,
     audio: &Path,
+    prompt: &str,
     progress: impl Fn(u8) + Send + Sync + 'static,
     call_on: impl Fn() -> bool,
 ) -> Result<String, String> {
     let progress = Arc::new(progress);
-    match run(model, audio, false, progress.clone(), &call_on) {
+    match run(model, audio, prompt, false, progress.clone(), &call_on) {
         Err((error, true)) => {
             log::warn!("[transcribe] {error} on the graphics card; again on the processor");
-            run(model, audio, true, progress, &call_on).map_err(|(error, _)| error)
+            run(model, audio, prompt, true, progress, &call_on).map_err(|(error, _)| error)
         }
         done => done.map_err(|(error, _)| error),
     }
@@ -75,6 +77,7 @@ pub fn transcribe(
 fn run(
     model: &Path,
     audio: &Path,
+    prompt: &str,
     cpu: bool,
     progress: Arc<impl Fn(u8) + Send + Sync + 'static>,
     call_on: &impl Fn() -> bool,
@@ -86,6 +89,7 @@ fn run(
         .arg(ARGUMENT)
         .args([Path::new("--audio"), audio, Path::new("--out"), out.as_path(), Path::new("--model"), model])
         .args(cpu.then_some("--cpu"))
+        .args(if prompt.is_empty() { None } else { Some(["--prompt", prompt]) }.into_iter().flatten())
         // Again on the processor: Vulkan's drivers off as well, in case it was one of them that failed.
         .envs(cpu.then_some(("VK_LOADER_DRIVERS_DISABLE", "*")))
         .stdin(Stdio::null())
@@ -274,7 +278,11 @@ pub fn run_if_asked() -> Option<i32> {
     };
     eprintln!("power throttling: {}", unthrottle());
     let cpu = args.iter().any(|a| a.to_str() == Some("--cpu"));
-    let done = transcribe_file(&model, &audio, cpu).and_then(|text| std::fs::write(&out, text).map_err(|e| format!("{}: {e}", out.display())));
+    let prompt = value("--prompt").map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    if !prompt.is_empty() {
+        eprintln!("vocabulary: {} words", prompt.split(", ").count());
+    }
+    let done = transcribe_file(&model, &audio, &prompt, cpu).and_then(|text| std::fs::write(&out, text).map_err(|e| format!("{}: {e}", out.display())));
     Some(match done {
         Ok(()) => 0,
         Err(error) => {
@@ -300,7 +308,7 @@ fn unthrottle() -> String {
     }
 }
 
-fn transcribe_file(model: &Path, audio: &Path, cpu: bool) -> Result<String, String> {
+fn transcribe_file(model: &Path, audio: &Path, prompt: &str, cpu: bool) -> Result<String, String> {
     let started = Instant::now();
     let [mut room, mut call] = read_sides(audio).map_err(|e| format!("reading the recording: {e}"))?;
     room.finish();
@@ -381,7 +389,7 @@ fn transcribe_file(model: &Path, audio: &Path, cpu: bool) -> Result<String, Stri
             eprintln!("{name}: no speech on its track");
             continue;
         }
-        let (words, used) = recognize(&context, side, name, language.as_deref(), threads, (before, total))?;
+        let (words, used) = recognize(&context, side, name, language.as_deref(), prompt, threads, (before, total))?;
         before += side.seconds();
         if name == "room" {
             room_language = used;
@@ -438,6 +446,7 @@ fn recognize(
     side: &Side,
     name: &str,
     language: Option<&str>,
+    prompt: &str,
     threads: usize,
     (before, total): (f64, f64),
 ) -> Result<(Vec<Word>, Option<String>), String> {
@@ -450,6 +459,11 @@ fn recognize(
     params.set_print_realtime(false);
     params.set_print_special(false);
     params.set_print_timestamps(false);
+    // shortcut: whisper-rs 0.16 has no `carry_initial_prompt`, so the words stay in Whisper's context
+    // only until about 220 tokens of what it read push them out; set it once whisper-rs exposes it.
+    if !prompt.is_empty() {
+        params.set_initial_prompt(prompt);
+    }
     let seconds = side.seconds();
     let (side_name, mut last) = (name.to_string(), None::<(i32, Instant)>);
     // On each change, at most once a second (the last step always): the app reads it (`transcribe`).

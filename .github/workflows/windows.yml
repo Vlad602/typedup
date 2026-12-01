@@ -148,19 +148,25 @@ jobs:
           # As installed: Vulkan's loader beside the program. This machine has no graphics card: the
           # worker must say so and type up on the processor.
           Copy-Item windows\app\src-tauri\vulkan\vulkan-1.dll $env:CARGO_TARGET_DIR\x86_64-pc-windows-msvc\release\
-          $out, $log = "$env:RUNNER_TEMP\test-call.txt", "$env:RUNNER_TEMP\worker.log"
-          $worker = Start-Process $env:CARGO_TARGET_DIR\x86_64-pc-windows-msvc\release\typedup.exe -PassThru -NoNewWindow `
-            -ArgumentList '--transcribe-worker', '--audio', 'windows\tools\test-call\test-call.m4a', '--out', $out, '--model', $model `
-            -RedirectStandardError $log
-          # Its lines come out even when it is too slow (they are what tells where the time goes).
-          $done = $worker.WaitForExit(30 * 60 * 1000)
-          if (-not $done) { $worker.Kill(); $worker.WaitForExit() }  # and its log is let go
-          Get-Content $log -Encoding UTF8
-          if (-not $done) { throw 'the transcription took longer than 30 min' }
-          if ($worker.ExitCode -ne 0) { throw "the transcription process ended with $($worker.ExitCode)" }
-          if (-not (Select-String -Path $log -Pattern '^device: the processor' -Quiet)) { throw 'the worker did not say it runs on the processor' }
-          $text = Get-Content $out -Raw -Encoding UTF8
-          $text
-          $speakers = [regex]::Matches($text, '(?m)^(.+?) \[\d\d:\d\d\]:') | ForEach-Object { $_.Groups[1].Value }
-          if (($speakers -join ',') -ne 'Я,Speaker 2,Я,Speaker 2') { throw "speakers in turn: $($speakers -join ', ')" }
-          if ($text -notmatch 'квартал' -or $text -notmatch 'Tuesday') { throw 'the words of a side are missing' }
+          # Twice: as it is, and with Settings' "Vocabulary" as Whisper's prompt (`--prompt`), which must not
+          # cost a line, a turn or a side (WhisperKit 1.0.0 lost all three with one on the Mac, 2026-12-01).
+          foreach ($prompt in '', 'Typed Up, Qdrant, Kubernetes') {
+            $out, $log = "$env:RUNNER_TEMP\test-call.txt", "$env:RUNNER_TEMP\worker.log"
+            $list = @('--transcribe-worker', '--audio', 'windows\tools\test-call\test-call.m4a', '--out', $out, '--model', $model)
+            if ($prompt) { $list += '--prompt', "`"$prompt`"" }  # Start-Process does not quote a value with spaces
+            $worker = Start-Process $env:CARGO_TARGET_DIR\x86_64-pc-windows-msvc\release\typedup.exe -PassThru -NoNewWindow `
+              -ArgumentList $list -RedirectStandardError $log
+            # Its lines come out even when it is too slow (they are what tells where the time goes).
+            $done = $worker.WaitForExit(30 * 60 * 1000)
+            if (-not $done) { $worker.Kill(); $worker.WaitForExit() }  # and its log is let go
+            Get-Content $log -Encoding UTF8
+            if (-not $done) { throw 'the transcription took longer than 30 min' }
+            if ($worker.ExitCode -ne 0) { throw "the transcription process ended with $($worker.ExitCode)" }
+            if (-not (Select-String -Path $log -Pattern '^device: the processor' -Quiet)) { throw 'the worker did not say it runs on the processor' }
+            if ($prompt -and -not (Select-String -Path $log -Pattern '^vocabulary: 3 words' -Quiet)) { throw 'the worker did not get the vocabulary' }
+            $text = Get-Content $out -Raw -Encoding UTF8
+            $text
+            $speakers = [regex]::Matches($text, '(?m)^(.+?) \[\d\d:\d\d\]:') | ForEach-Object { $_.Groups[1].Value }
+            if (($speakers -join ',') -ne 'Я,Speaker 2,Я,Speaker 2') { throw "speakers in turn: $($speakers -join ', ')" }
+            if ($text -notmatch 'квартал' -or $text -notmatch 'Tuesday') { throw 'the words of a side are missing' }
+          }
