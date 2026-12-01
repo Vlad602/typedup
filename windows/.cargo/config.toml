@@ -28,8 +28,10 @@ CXX_aarch64_pc_windows_msvc = "clang-cl"
 
 # The C and C++ runtime inside the program (/MT): a clean Windows has no Visual C++ Redistributable,
 # and whisper.cpp's C++ would want MSVCP140.dll — the app would not start at all. CI checks the result.
+# x64: Vulkan's loader (vulkan-1.dll) delay-loaded, at whisper.cpp's first call to it: Windows finds it
+# then, not at the start, so a PC without it still opens the app (Cargo.toml). CI checks this too.
 [target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/DELAYLOAD:vulkan-1.dll", "-C", "link-arg=delayimp.lib"]
 
 [target.aarch64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]

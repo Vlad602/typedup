@@ -48,6 +48,35 @@ jobs:
             Expand-Archive $zip "$env:RUNNER_TEMP\ninja"
             Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\ninja"
           }
+      # x64 runs whisper.cpp on a graphics card too (Vulkan): its SDK to build with (headers, glslc,
+      # vulkan-1.lib), and the loader the installer carries (vulkan-1.dll, tauri.vulkan.conf.json).
+      - uses: actions/cache@v4
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        with:
+          path: C:\VulkanSDK
+          key: vulkan-sdk-1.4.335.0
+      - name: Vulkan
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        shell: pwsh
+        run: |
+          $v = '1.4.335.0'
+          $sdk = "C:\VulkanSDK\$v"
+          if (-not (Test-Path "$sdk\Lib\vulkan-1.lib")) {
+            $exe = "$env:RUNNER_TEMP\vulkansdk.exe"
+            Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/$v/windows/vulkansdk-windows-X64-$v.exe" -OutFile $exe
+            if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne '15096bafc1488177b094fe5f5c8070e8cb5331d665f6905ebbaa44a75cfa316c') { throw 'Vulkan SDK: not the file' }
+            & $exe --root $sdk --accept-licenses --default-answer --confirm-command install | Out-Host
+            if (-not (Test-Path "$sdk\Lib\vulkan-1.lib")) { throw "Vulkan SDK: no vulkan-1.lib in $sdk" }
+          }
+          $zip = "$env:RUNNER_TEMP\vulkanrt.zip"
+          Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/$v/windows/VulkanRT-X64-$v-Components.zip" -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '4f856da356ffb1c16fbfc792cae70f6e6873680e6b62bc132b9d7131cbc97fe2') { throw 'Vulkan runtime: not the file' }
+          Expand-Archive $zip "$env:RUNNER_TEMP\vulkanrt"
+          $rt = "$env:RUNNER_TEMP\vulkanrt\VulkanRT-X64-$v-Components"
+          New-Item -ItemType Directory -Force windows\app\src-tauri\vulkan | Out-Null
+          Copy-Item "$rt\x64\vulkan-1.dll", "$rt\VulkanRT-License.txt" windows\app\src-tauri\vulkan\
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=$sdk"
+          Add-Content $env:GITHUB_PATH "$sdk\Bin"
       - name: Tests
         if: matrix.target == 'x86_64-pc-windows-msvc'
         working-directory: windows
@@ -57,7 +86,10 @@ jobs:
         # A release build: it updates itself (src/updates.rs); signing is on the Mac (Scripts/release-windows.sh).
         env:
           TYPEDUP_RELEASE: '1'
-        run: npx --yes @tauri-apps/cli@2.12.6 build --target ${{ matrix.target }}
+        # x64: with Vulkan's loader beside the app (tauri.vulkan.conf.json).
+        run: |
+          $vulkan = if ('${{ matrix.target }}' -eq 'x86_64-pc-windows-msvc') { @('--config', 'tauri.vulkan.conf.json') } else { @() }
+          npx --yes @tauri-apps/cli@2.12.6 build --target ${{ matrix.target }} @vulkan
       - name: Needs no Visual C++ runtime
         # A clean Windows has no Visual C++ Redistributable (windows/.cargo/config.toml).
         shell: pwsh
@@ -67,6 +99,23 @@ jobs:
           $dlls = & $dumpbin.FullName /nologo /dependents windows\target\${{ matrix.target }}\release\typedup.exe
           $dlls
           if ($dlls -match '(?i)(msvcp|vcruntime|vcomp)\w*\.dll') { throw 'the app needs the Visual C++ runtime' }
+          # x64: Vulkan's loader only delay-loaded, so a PC without it still opens the app (.cargo/config.toml).
+          if ('${{ matrix.target }}' -eq 'x86_64-pc-windows-msvc') {
+            $text = $dlls -join "`n"
+            $at = $text.IndexOf('delay load dependencies')
+            if ($at -lt 0 -or $text.Substring($at) -notmatch '(?i)vulkan-1\.dll') { throw 'vulkan-1.dll is not delay-loaded' }
+            if ($text.Substring(0, $at) -match '(?i)vulkan-1\.dll') { throw 'vulkan-1.dll is needed at the start' }
+          }
+      - name: The installer puts Vulkan's loader beside the app
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem windows\target\x86_64-pc-windows-msvc\release\bundle\nsis\*.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $dll = Get-ChildItem $env:LOCALAPPDATA -Filter vulkan-1.dll -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $dll) { throw 'the installer put no vulkan-1.dll' }
+          Get-ChildItem $dll.Directory | Format-Table Name, Length | Out-Host
+          if (-not (Get-ChildItem $dll.Directory -Filter *.exe)) { throw "vulkan-1.dll is not beside the app: $($dll.Directory)" }
       - uses: actions/upload-artifact@v4
         with:
           name: typedup-${{ matrix.target }}
@@ -90,6 +139,9 @@ jobs:
             Invoke-WebRequest https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin -OutFile $model
           }
           if ((Get-FileHash $model -Algorithm SHA256).Hash -ne '394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2') { throw 'not the model' }
+          # As installed: Vulkan's loader beside the program. This machine has no graphics card: the
+          # worker must say so and type up on the processor.
+          Copy-Item windows\app\src-tauri\vulkan\vulkan-1.dll windows\target\x86_64-pc-windows-msvc\release\
           $out, $log = "$env:RUNNER_TEMP\test-call.txt", "$env:RUNNER_TEMP\worker.log"
           $worker = Start-Process windows\target\x86_64-pc-windows-msvc\release\typedup.exe -PassThru -NoNewWindow `
             -ArgumentList '--transcribe-worker', '--audio', 'windows\tools\test-call\test-call.m4a', '--out', $out, '--model', $model `
@@ -100,6 +152,7 @@ jobs:
           Get-Content $log -Encoding UTF8
           if (-not $done) { throw 'the transcription took longer than 30 min' }
           if ($worker.ExitCode -ne 0) { throw "the transcription process ended with $($worker.ExitCode)" }
+          if (-not (Select-String -Path $log -Pattern '^device: ' -Quiet)) { throw 'the worker did not say where it runs' }
           $text = Get-Content $out -Raw -Encoding UTF8
           $text
           $speakers = [regex]::Matches($text, '(?m)^(.+?) \[\d\d:\d\d\]:') | ForEach-Object { $_.Groups[1].Value }

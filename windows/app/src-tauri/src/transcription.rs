@@ -166,7 +166,7 @@ pub fn update_waits(app: &AppHandle) -> Option<&'static str> {
     })
 }
 
-fn transcribe(model: &Path, audio: &Path, progress: impl Fn(u8) + Send + 'static, call_on: impl Fn() -> bool) -> bool {
+fn transcribe(model: &Path, audio: &Path, progress: impl Fn(u8) + Send + Sync + 'static, call_on: impl Fn() -> bool) -> bool {
     let name = audio.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let name = typedup_core::diagnostics::shown_name(&name);
     let started = std::time::Instant::now();

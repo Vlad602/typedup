@@ -19,7 +19,8 @@ use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use typedup_core::sides::{first_is_mix, is_hallucination, owner_label, probe_windows, settled, vote, Levels, Side};
@@ -52,25 +53,45 @@ const LINE_GAP: f64 = 1.5;
 
 /// Transcribes one recording in a worker and returns the text (empty: no speech). `progress` hears the
 /// whole job's percent as the worker tells it; `call_on`: a call or a recording is on (the worker then
-/// gives way to it).
+/// gives way to it). On a graphics card when there is one; failed there (a driver, its memory), the
+/// same recording again on the processor.
 pub fn transcribe(
     model: &Path,
     audio: &Path,
-    progress: impl Fn(u8) + Send + 'static,
+    progress: impl Fn(u8) + Send + Sync + 'static,
     call_on: impl Fn() -> bool,
 ) -> Result<String, String> {
+    let progress = Arc::new(progress);
+    match run(model, audio, false, progress.clone(), &call_on) {
+        Err((error, true)) => {
+            log::warn!("[transcribe] {error} on the graphics card; again on the processor");
+            run(model, audio, true, progress, &call_on).map_err(|(error, _)| error)
+        }
+        done => done.map_err(|(error, _)| error),
+    }
+}
+
+/// One worker process, on the processor alone when `cpu`. An error says whether it was on a graphics card.
+fn run(
+    model: &Path,
+    audio: &Path,
+    cpu: bool,
+    progress: Arc<impl Fn(u8) + Send + Sync + 'static>,
+    call_on: &impl Fn() -> bool,
+) -> Result<String, (String, bool)> {
     let out = std::env::temp_dir().join(format!("typedup-{}.txt", std::process::id()));
     let limit = time_limit(audio);
-    let exe = std::env::current_exe().map_err(|e| format!("the transcription process did not start: {e}"))?;
+    let exe = std::env::current_exe().map_err(|e| (format!("the transcription process did not start: {e}"), false))?;
     let mut child = Command::new(exe)
         .arg(ARGUMENT)
         .args([Path::new("--audio"), audio, Path::new("--out"), out.as_path(), Path::new("--model"), model])
+        .args(cpu.then_some("--cpu"))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .creation_flags(CREATE_NO_WINDOW.0 | BELOW_NORMAL_PRIORITY_CLASS.0)
         .spawn()
-        .map_err(|e| format!("the transcription process did not start: {e}"))?;
+        .map_err(|e| (format!("the transcription process did not start: {e}"), false))?;
     match job() {
         Some(job) => {
             if let Err(error) = unsafe { AssignProcessToJobObject(job, HANDLE(child.as_raw_handle())) } {
@@ -83,16 +104,21 @@ pub fn transcribe(
     let started = Instant::now();
     // Its lines, as they come (read to the end: a full pipe would stop it). Progress goes to the window,
     // and into the log at each tenth.
+    let on_gpu = Arc::new(AtomicBool::new(false));
+    let told = on_gpu.clone();
     let lines = child.stderr.take().map(|stderr| {
         std::thread::spawn(move || {
             let mut tenth = 0;
             for line in BufReader::new(stderr).split(b'\n').map_while(Result::ok) {
                 let line = String::from_utf8_lossy(&line);
                 let Some((side, percent, overall)) = typedup_core::progress::parse(&line) else {
+                    if line.starts_with(GPU_LINE) {
+                        told.store(true, Ordering::Relaxed);
+                    }
                     log::info!("[transcribe] {}", line.trim_end());
                     continue;
                 };
-                progress(overall);
+                (*progress)(overall);
                 if overall / 10 > tenth {
                     tenth = overall / 10;
                     log::info!("[transcribe] {overall}% ({side} side {percent}%) after {} s", started.elapsed().as_secs());
@@ -129,7 +155,7 @@ pub fn transcribe(
         Some(_) => std::fs::read_to_string(&out).map_err(|_| "the transcription process finished without a transcript".to_string()),
     };
     let _ = std::fs::remove_file(&out);
-    result
+    result.map_err(|error| (error, on_gpu.load(Ordering::Relaxed)))
 }
 
 /// Below normal only while a call or a recording is on: the call comes first, and the rest of the time
@@ -168,6 +194,25 @@ fn job() -> Option<HANDLE> {
         Some(job.0 as usize) // kept open for the app's life, on purpose
     });
     raw.map(|raw| HANDLE(raw as *mut _))
+}
+
+/// What the worker says when it runs on a graphics card: a failure there is tried again on the processor.
+const GPU_LINE: &str = "device: graphics card ";
+
+/// The graphics card whisper.cpp takes (its first, `whisper_backend_init_gpu`), by its name; none
+/// without one, without its driver, and in a build without Vulkan (Arm64).
+fn graphics_card() -> Option<String> {
+    use whisper_rs::whisper_rs_sys as ggml;
+    unsafe {
+        (0..ggml::ggml_backend_dev_count())
+            .map(|i| ggml::ggml_backend_dev_get(i))
+            .find(|&device| {
+                let kind = ggml::ggml_backend_dev_type(device);
+                kind == ggml::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_GPU
+                    || kind == ggml::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_IGPU
+            })
+            .map(|device| std::ffi::CStr::from_ptr(ggml::ggml_backend_dev_description(device)).to_string_lossy().into_owned())
+    }
 }
 
 /// Processor cores, not their hyper-threads: ggml's threads wait for each other by spinning (under
@@ -215,7 +260,8 @@ pub fn run_if_asked() -> Option<i32> {
         return Some(64);
     };
     eprintln!("power throttling: {}", unthrottle());
-    let done = transcribe_file(&model, &audio).and_then(|text| std::fs::write(&out, text).map_err(|e| format!("{}: {e}", out.display())));
+    let cpu = args.iter().any(|a| a.to_str() == Some("--cpu"));
+    let done = transcribe_file(&model, &audio, cpu).and_then(|text| std::fs::write(&out, text).map_err(|e| format!("{}: {e}", out.display())));
     Some(match done {
         Ok(()) => 0,
         Err(error) => {
@@ -241,7 +287,7 @@ fn unthrottle() -> String {
     }
 }
 
-fn transcribe_file(model: &Path, audio: &Path) -> Result<String, String> {
+fn transcribe_file(model: &Path, audio: &Path, cpu: bool) -> Result<String, String> {
     let started = Instant::now();
     let [mut room, mut call] = read_sides(audio).map_err(|e| format!("reading the recording: {e}"))?;
     room.finish();
@@ -263,10 +309,18 @@ fn transcribe_file(model: &Path, audio: &Path) -> Result<String, String> {
     // does; whisper.cpp's own token times put a segment's first words at its start. Flash attention
     // stays off: DTW needs it off, and on a processor it was the slower (2026-11-27, `01-decisions.md`).
     let dtw = DtwParameters { mode: DtwMode::ModelPreset { model_preset: DtwModelPreset::LargeV3Turbo }, ..Default::default() };
-    let settings = WhisperContextParameters { dtw_parameters: dtw, ..Default::default() };
+    // A graphics card when there is one (Vulkan, the x64 build), unless the app asked again on the
+    // processor (`--cpu`, after a failure on the card).
+    let gpu = if cpu { None } else { graphics_card() };
+    let settings = WhisperContextParameters { dtw_parameters: dtw, use_gpu: gpu.is_some(), ..Default::default() };
     let context = WhisperContext::new_with_params(model, settings).map_err(|e| format!("the speech model: {e}"))?;
-    // At most 4, the rest stays for the call app and Windows.
-    let threads = physical_cores().clamp(1, 4);
+    // Each core, at most 8 (more hardly helps): the process runs below normal while a call is on
+    // (`set_priority`). On a graphics card they do what is left on the processor.
+    let threads = physical_cores().clamp(1, 8);
+    match &gpu {
+        Some(card) => eprintln!("{GPU_LINE}{card}"),
+        None => eprintln!("device: the processor"),
+    }
     eprintln!("model loaded in {:.1} s", loading.elapsed().as_secs_f64());
     // Why it is as fast as it is: the numbers that decide the threads and the model.
     eprintln!(

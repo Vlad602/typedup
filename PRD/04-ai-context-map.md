@@ -447,6 +447,14 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      пишет, а кладёт в State.progress и шлёт событие transcription-progress
                                      {path, percent} — строка записи в главном окне «… · Transcribing: 45%»;
                                      в лог — раз в 10 %: `[transcribe] 40% (call side 22%) after 512 s`.
+                                     Где идёт: сборка x64 — с Vulkan (whisper-rs `vulkan`, только
+                                     x86_64 в Cargo.toml): первая видеокарта ggml → `use_gpu`, строка
+                                     `device: graphics card <имя>`, иначе `device: the processor`. Упал
+                                     воркер на видеокарте — та же запись сразу снова с `--cpu` (строка
+                                     `… on the graphics card; again on the processor`). vulkan-1.dll едет
+                                     в установщике (tauri.vulkan.conf.json, CI кладёт из Vulkan Runtime) и
+                                     грузится отложенно (/DELAYLOAD, .cargo/config.toml): без него
+                                     приложение открывается, CI это проверяет. Потоков — по ядру, до 8.
                                      Почему медленно — в логе каждого прогона: `audio: room … s, call … s`,
                                      `machine: <процессор>; N core(s), M logical; AVX2/FMA/AVX-512; T
                                      thread(s)`, `memory: 16.0 GB total, 2.1 GB available`, `model: <файл>,
