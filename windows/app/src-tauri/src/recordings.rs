@@ -102,6 +102,13 @@ pub fn open_transcript(app: AppHandle, path: String) -> Result<(), String> {
     open(&text)
 }
 
+/// The transcript's text, for "Copy text" (the window puts it on the clipboard with a heading).
+#[tauri::command]
+pub fn transcript_text(app: AppHandle, path: String) -> Result<String, String> {
+    let text = recording(&app, &path)?.with_extension("txt");
+    std::fs::read_to_string(&text).map_err(|e| format!("{}: {e}", text.display()))
+}
+
 #[tauri::command]
 pub fn retry_transcript(app: AppHandle, path: String) -> Result<(), String> {
     transcription::retry(&app, &recording(&app, &path)?);

@@ -41,6 +41,8 @@ const icons = {
     queued: icon('<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>'),
     done: icon('<path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1Z"/><path d="M5 6.5h6M5 8.5h4"/>'),
     failed: icon('<path d="M8 2.5 14 13H2L8 2.5Z"/><path d="M8 6.5v3M8 11.2v.1"/>'),
+    copy: icon('<rect x="5.5" y="5.5" width="8" height="8" rx="1"/><path d="M10.5 3.5V3a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/>'),
+    copied: icon('<path d="m3.5 8.5 3 3 6-7"/>'),
     transcribe: icon('<path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1Z"/><path d="M8 5.5v4M6 7.5h4"/>'),
 };
 
@@ -66,6 +68,28 @@ const element = (tag, props) => Object.assign(document.createElement(tag), props
 const button = (className, title, svg, onClick, label = title) => {
     const b = element('button', { type: 'button', className: `icon-button ${className}`, title, ariaLabel: label, innerHTML: svg });
     b.addEventListener('click', () => onClick().catch((error) => console.error(error)));
+    return b;
+};
+
+// "Copy text": the transcript with what it is on top (name, when, how long), ready to paste into a
+// chat with an AI. The old way if the clipboard API says no.
+const copy = async (text) => {
+    try {
+        await navigator.clipboard.writeText(text);
+    } catch {
+        const area = element('textarea', { value: text });
+        document.body.append(area);
+        area.select();
+        document.execCommand('copy');
+        area.remove();
+    }
+};
+const copyButton = (row) => {
+    const b = button('badge', 'Copy text', icons.copy, async () => {
+        await copy(`${row.name}\n${meta(row)}\n\n${await invoke('transcript_text', { path: row.path })}`);
+        b.innerHTML = icons.copied;
+        setTimeout(() => { b.innerHTML = icons.copy; }, 1500);
+    });
     return b;
 };
 
@@ -98,7 +122,7 @@ const list = async () => {
         const info = element('span', { className: 'recording-meta', textContent: meta(row) });
         text.append(element('span', { className: 'recording-name', textContent: row.name, title: row.name }), info);
         if (row.transcript === 'running') running = { row, info };
-        line.append(text, badge(row));
+        line.append(text, ...(row.transcript === 'done' ? [copyButton(row)] : []), badge(row));
         groups[groups.length - 1].append(line);
     }
     document.getElementById('list').replaceChildren(...groups);

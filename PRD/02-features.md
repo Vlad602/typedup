@@ -180,6 +180,9 @@ Teams Web и любой другой WebRTC-звонок во вкладке Chr
 - **Show audio** — Finder с выделением `.m4a` (`RecordingsStore.reveal`).
 - **Show text** — Finder с выделением транскрипта `.txt` (`revealTranscript`); **disabled**, если
   транскрипта нет (статус ≠ `.done`).
+- **Copy text** — расшифровка в буфер обмена, сверху название, дата и длина записи (`copyTranscript`):
+  чтобы вставить в чат с ИИ. Неактивен, пока транскрипта нет. На Windows — кнопка у готовой записи
+  (команда `transcript_text`, в буфер кладёт окно).
 - **Delete** — удаление **с 5-секундным undo** (см. ниже).
 - **Открыть папку** (иконка папки у «Recent recordings») — `NSWorkspace.open` папки записей.
 
