@@ -36,6 +36,8 @@ pub struct Saved {
     /// What "Delete old recordings" moved to the Recycle Bin (`typedup_core::cleanup::Trashed`): a file
     /// put back from there is not moved again. Forgotten after `cleanup::REMEMBER_DAYS`.
     pub trashed: Vec<typedup_core::cleanup::Trashed>,
+    /// "Vocabulary": names and terms as typed, given to Whisper as its prompt (`sides::prompt`).
+    pub vocabulary: String,
 }
 
 impl Default for Saved {
@@ -51,6 +53,7 @@ impl Default for Saved {
             transcribe_requested: Vec::new(),
             delete_after_days: None,
             trashed: Vec::new(),
+            vocabulary: String::new(),
         }
     }
 }
@@ -135,6 +138,7 @@ pub struct View {
     delete_after_days: Option<u32>,
     /// How many recordings are that old now (0 while off).
     delete_due_now: usize,
+    vocabulary: String,
 }
 
 #[tauri::command]
@@ -152,6 +156,7 @@ pub fn settings(app: AppHandle) -> View {
         auto_transcribe: saved.auto_transcribe,
         delete_after_days: saved.delete_after_days,
         delete_due_now: crate::cleanup::due(&app).len(),
+        vocabulary: saved.vocabulary,
     }
 }
 
@@ -160,6 +165,13 @@ pub fn settings(app: AppHandle) -> View {
 pub fn set_auto_transcribe(app: AppHandle, on: bool) -> Result<(), String> {
     log::info!("[settings] transcribe automatically: {on}");
     update(&app, |s| s.auto_transcribe = on)
+}
+
+/// "Vocabulary": for transcriptions that start from now on. The words stay out of the log.
+#[tauri::command]
+pub fn set_vocabulary(app: AppHandle, text: String) -> Result<(), String> {
+    log::info!("[settings] vocabulary: {} words", typedup_core::sides::prompt(&text).split(", ").filter(|w| !w.is_empty()).count());
+    update(&app, |s| s.vocabulary = text)
 }
 
 /// "Delete old recordings": none = off, otherwise one of the ages offered (`typedup_core::cleanup::AGES`).

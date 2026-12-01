@@ -62,7 +62,8 @@ pub fn start(app: &AppHandle) -> Queue {
             });
             let (told, held, path) = (app.clone(), shared.clone(), audio.clone());
             let progress = move |percent| progress(&told, &held, &path, percent);
-            let done = transcribe(&model, &audio, progress, || crate::detect::in_call(&app));
+            let prompt = typedup_core::sides::prompt(&crate::settings::load(&app).vocabulary);
+            let done = transcribe(&model, &audio, &prompt, progress, || crate::detect::in_call(&app));
             change(&app, &shared, |s| {
                 (s.running, s.progress) = (None, None);
                 if !done {
@@ -166,7 +167,7 @@ pub fn update_waits(app: &AppHandle) -> Option<&'static str> {
     })
 }
 
-fn transcribe(model: &Path, audio: &Path, progress: impl Fn(u8) + Send + Sync + 'static, call_on: impl Fn() -> bool) -> bool {
+fn transcribe(model: &Path, audio: &Path, prompt: &str, progress: impl Fn(u8) + Send + Sync + 'static, call_on: impl Fn() -> bool) -> bool {
     let name = audio.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let name = typedup_core::diagnostics::shown_name(&name);
     let started = std::time::Instant::now();
@@ -175,7 +176,7 @@ fn transcribe(model: &Path, audio: &Path, progress: impl Fn(u8) + Send + Sync + 
         return true;
     }
     log::info!("[transcribe] {name}");
-    match worker::transcribe(model, audio, progress, call_on).and_then(|text| save(audio, &text)) {
+    match worker::transcribe(model, audio, prompt, progress, call_on).and_then(|text| save(audio, &text)) {
         Ok(()) => log::info!("[transcribe] {name}: done in {} s", started.elapsed().as_secs()),
         Err(error) => {
             log::error!("[transcribe] {name}: {error}; tried again by Retry or at the next start");

@@ -72,8 +72,9 @@ actor TranscriptionQueue {
                 // without it, the owner only.
                 let names = NameOptions(ownerName: owner,
                                         modelURL: AppState.findsNamesNow ? NameModelSetup.installedURL : nil)
+                let vocabulary = UserDefaults.standard.string(forKey: AppState.vocabularyKey) ?? ""
                 let body = try await TranscriptionWorker.transcribe(
-                    audio: audio, names: names, whisperFolder: await ModelSetup.shared.whisperFolder)
+                    audio: audio, names: names, vocabulary: vocabulary, whisperFolder: await ModelSetup.shared.whisperFolder)
                 let data = Data((body.isEmpty ? "(no speech detected)\n" : body).utf8)
                 // Re-resolve the destination right before writing so a rename during the
                 // (long) transcription can't strand the .txt under the old name; drop it

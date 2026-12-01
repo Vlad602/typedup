@@ -33,6 +33,12 @@ if let i = args.firstIndex(of: "--owner"), i + 1 < args.count {
     names?.ownerName = args[i + 1]
     args.removeSubrange(i...(i + 1))
 }
+// --vocabulary "Acme, Kubernetes": Settings' "Vocabulary", Whisper's prompt.
+var vocabulary = ""
+if let i = args.firstIndex(of: "--vocabulary"), i + 1 < args.count {
+    vocabulary = args[i + 1]
+    args.removeSubrange(i...(i + 1))
+}
 if let i = args.firstIndex(of: "--model"), i + 1 < args.count {
     names?.modelURL = URL(fileURLWithPath: args[i + 1])
     args.removeSubrange(i...(i + 1))
@@ -72,7 +78,7 @@ try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirecto
 // from the folder the setup found, without the network.
 await ModelSetup.shared.run()
 
-let transcriber = Transcriber()
+let transcriber = Transcriber(vocabulary: vocabulary)
 for path in args {
     let url = URL(fileURLWithPath: path)
     let started = Date()

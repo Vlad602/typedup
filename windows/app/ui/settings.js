@@ -19,6 +19,8 @@ async function draw() {
     if (m.percent === null) $('model-progress').removeAttribute('value'); else $('model-progress').value = m.percent;
     $('model-retry').hidden = !m.failed;
     $('auto-transcribe').checked = s.auto_transcribe;
+    // Not while it is being typed in: a redraw would throw the typing away.
+    if (document.activeElement !== $('vocabulary')) $('vocabulary').value = s.vocabulary;
     const days = s.delete_after_days;
     $('delete-old').checked = days !== null;
     $('delete-after').hidden = days === null;
@@ -55,6 +57,12 @@ $('use-default').addEventListener('click', () => folderChange('use_default_folde
 $('model-retry').addEventListener('click', () => invoke('retry_model'));
 $('auto-transcribe').addEventListener('change', (e) =>
     invoke('set_auto_transcribe', { on: e.target.checked }).finally(draw));
+// Saved a moment after each pause in typing, not when the field is left: closing the window does not leave it.
+let typing = null;
+$('vocabulary').addEventListener('input', (e) => {
+    clearTimeout(typing);
+    typing = setTimeout(() => invoke('set_vocabulary', { text: e.target.value }).catch((error) => console.error(error)), 400);
+});
 $('delete-old').addEventListener('change', (e) =>
     invoke('set_delete_after_days', { days: e.target.checked ? 7 : null }).finally(draw));
 $('delete-after').addEventListener('change', (e) =>

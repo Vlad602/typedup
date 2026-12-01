@@ -96,6 +96,13 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
+                TextField("Vocabulary", text: $app.vocabulary, prompt: Text("Names, products, terms"), axis: .vertical)
+                    .lineLimit(1...4)
+
+                Text("Names of people, clients and products, or terms, separated by commas. Speech recognition is more likely to spell them this way. Applies to new transcriptions.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
                 Toggle(isOn: $app.findsNames) {
                     LabelWithNote("Names of other people", note: Self.namesCaption)
                 }

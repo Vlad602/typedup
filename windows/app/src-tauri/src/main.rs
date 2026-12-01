@@ -129,6 +129,7 @@ fn main() {
             detect::start_recording,
             settings::set_auto_capture,
             settings::set_auto_transcribe,
+            settings::set_vocabulary,
             settings::set_delete_after_days,
             settings::choose_recordings_folder,
             settings::use_default_folder,

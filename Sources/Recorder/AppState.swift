@@ -49,6 +49,12 @@ final class AppState {
         didSet { UserDefaults.standard.set(ownerName, forKey: Self.ownerNameKey) }
     }
 
+    /// "Vocabulary": names and terms as typed, Whisper's prompt (`Transcriber.prompt`). Read by
+    /// `TranscriptionQueue` when a transcript is made.
+    var vocabulary: String {
+        didSet { UserDefaults.standard.set(vocabulary, forKey: Self.vocabularyKey) }
+    }
+
     /// Names of other people in transcripts (the names model, `SpeakerNames`). The model takes
     /// over 3 GB of memory while it works, so it is on by itself only where the Mac has room
     /// for that (`MemoryUse.roomForNames`): a Mac with 8 GB gets it if its owner switches it on.
@@ -235,6 +241,7 @@ final class AppState {
     private static let deleteOldKey = "deleteOldRecordingsAfterDays"
     private static let loginItemOfferedKey = "openAtLoginOffered"
     nonisolated static let ownerNameKey = "ownerName"
+    nonisolated static let vocabularyKey = "vocabulary"
     nonisolated static let findsNamesKey = "namesInTranscripts"
     /// The choice as it stands now — the transcription queue asks, off the main actor: what the
     /// user chose, or what a Mac with this much memory gets.
@@ -253,6 +260,7 @@ final class AppState {
         autoTranscribe = (UserDefaults.standard.object(forKey: Self.autoTranscribeKey) as? Bool) ?? true
         deleteOldAfterDays = UserDefaults.standard.integer(forKey: Self.deleteOldKey)
         ownerName = UserDefaults.standard.string(forKey: Self.ownerNameKey) ?? ""
+        vocabulary = UserDefaults.standard.string(forKey: Self.vocabularyKey) ?? ""
         findsNames = Self.findsNamesNow
         Log.app.notice("""
             names of other people: \(self.findsNames ? "on" : "off", privacy: .public) \
