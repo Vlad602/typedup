@@ -458,6 +458,9 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      в установщике (tauri.vulkan.conf.json, CI кладёт из Vulkan Runtime) и
                                      грузится отложенно (/DELAYLOAD, .cargo/config.toml): без него
                                      приложение открывается, CI это проверяет. Потоков — по ядру, до 8.
+                                     `--prompt`: «Vocabulary» из Settings (core sides::prompt — через
+                                     запятую, без управляющих символов) → set_initial_prompt; в лог
+                                     `vocabulary: N words`, не слова. CI гоняет звонок и с подсказкой.
                                      Почему медленно — в логе каждого прогона: `audio: room … s, call … s`,
                                      `machine: <процессор>; N core(s), M logical; AVX2/FMA/AVX-512; T
                                      thread(s)`, `memory: 16.0 GB total, 2.1 GB available`, `model: <файл>,
