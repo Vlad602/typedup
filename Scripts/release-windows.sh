@@ -7,7 +7,8 @@
 #   bash Scripts/publish.sh                                   # then, as for the Mac (the site and both apps' files)
 #
 # Before it: the new version in tauri.conf.json, merged into main, and the windows workflow green on
-# that commit (it builds both installers). The script takes them from that run.
+# that commit or on an earlier one of main with the same Windows code (what the workflow's `paths`
+# name): it builds both installers, and the script takes them from that run.
 #
 #   bash Scripts/release-windows.sh key make     # once: the update key into the login Keychain
 #   bash Scripts/release-windows.sh key export   # PRINTS THE PRIVATE KEY — for the backup of the signing
@@ -114,10 +115,19 @@ fi
 
 WORK="$(mktemp -d)"; trap 'rm -rf "${WORK:?}"' EXIT
 if [[ -z "$FROM" ]]; then
-    echo "==> the installers GitHub built from $(git rev-parse --short HEAD)"
-    RUN="$(gh run list --workflow windows.yml --branch main --commit "$(git rev-parse HEAD)" --status success \
-        --json databaseId -q '.[0].databaseId')"
-    [[ -n "$RUN" ]] || die "no green windows run for this commit yet (gh run list --workflow windows.yml)"
+    # A run of any commit whose Windows code is HEAD's builds the same installers: after a docs-only
+    # commit the workflow does not run (its `paths`), and none is needed.
+    IFS=',' read -r -a BUILT_FROM <<< "$(sed -n "s/^ *paths: *\[\(.*\)\]/\1/p" .github/workflows/windows.yml | head -1 | tr -d "' ")"
+    [[ ${#BUILT_FROM[@]} -gt 0 ]] || die "no paths: in .github/workflows/windows.yml"
+    PATHSPEC=(); for p in "${BUILT_FROM[@]}"; do PATHSPEC+=(":(glob)$p"); done
+    RUN=""
+    while read -r id sha; do
+        if git cat-file -e "$sha^{commit}" 2>/dev/null && git diff --quiet "$sha" HEAD -- "${PATHSPEC[@]}"; then
+            RUN="$id"; echo "==> the installers GitHub built from $(git rev-parse --short "$sha") (the same Windows code as $(git rev-parse --short HEAD))"
+            break
+        fi
+    done < <(gh run list --workflow windows.yml --branch main --status success -L 30 --json databaseId,headSha -q '.[] | "\(.databaseId) \(.headSha)"')
+    [[ -n "$RUN" ]] || die "no green windows run for this Windows code yet (gh run list --workflow windows.yml)"
     gh run download "$RUN" -D "$WORK/run"
     FROM="$WORK/run"
 fi
