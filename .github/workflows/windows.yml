@@ -23,15 +23,19 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
+      # The build outside the checkout, at D:\a\t: whisper.cpp's Vulkan shader tool builds so deep under
+      # it that a path passes Windows' 260 characters (cl.exe C1041, 2026-12-01). The cache is told the
+      # same folder (`windows -> ../../../t`), and the next step gives it to Cargo.
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: windows
+          workspaces: windows -> ../../../t
           # whisper.cpp's build does not watch the settings there: a change must not reuse an old build.
           key: ${{ hashFiles('windows/.cargo/config.toml') }}
       - name: Ninja, and clang-cl for Arm64
         # whisper.cpp is built under Ninja, for Arm64 by clang-cl (windows/.cargo/config.toml).
         shell: pwsh
         run: |
+          Add-Content $env:GITHUB_ENV "CARGO_TARGET_DIR=$([IO.Path]::GetFullPath("$env:GITHUB_WORKSPACE\windows\..\..\..\t"))"
           if ('${{ matrix.target }}' -eq 'aarch64-pc-windows-msvc') {
             # The clang-cl that comes with this Visual Studio, ahead of any other: its C++ library accepts
             # only a clang as new as its own (Visual Studio 18's wants 22; the runner's own LLVM is 20).
@@ -96,7 +100,7 @@ jobs:
         run: |
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
           $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
-          $dlls = & $dumpbin.FullName /nologo /dependents windows\target\${{ matrix.target }}\release\typedup.exe
+          $dlls = & $dumpbin.FullName /nologo /dependents $env:CARGO_TARGET_DIR\${{ matrix.target }}\release\typedup.exe
           $dlls
           if ($dlls -match '(?i)(msvcp|vcruntime|vcomp)\w*\.dll') { throw 'the app needs the Visual C++ runtime' }
           # x64: Vulkan's loader only delay-loaded, so a PC without it still opens the app (.cargo/config.toml);
@@ -113,7 +117,7 @@ jobs:
         if: matrix.target == 'x86_64-pc-windows-msvc'
         shell: pwsh
         run: |
-          $setup = Get-ChildItem windows\target\x86_64-pc-windows-msvc\release\bundle\nsis\*.exe | Select-Object -First 1
+          $setup = Get-ChildItem $env:CARGO_TARGET_DIR\x86_64-pc-windows-msvc\release\bundle\nsis\*.exe | Select-Object -First 1
           Start-Process $setup.FullName -ArgumentList '/S' -Wait
           $app = "$env:LOCALAPPDATA\Typed Up"
           Get-ChildItem $app -ErrorAction Continue | Format-Table Name, Length | Out-Host
@@ -121,7 +125,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: typedup-${{ matrix.target }}
-          path: windows/target/${{ matrix.target }}/release/bundle/nsis/*.exe
+          path: ${{ env.CARGO_TARGET_DIR }}/${{ matrix.target }}/release/bundle/nsis/*.exe
           if-no-files-found: error
       # The build colleagues get (x64) types up a made-up call (windows/tools/test-call): each side its
       # own language, the lines in turn. Its log gives how long each step takes (GitHub gives this repository a 1-core x64 machine).
@@ -143,9 +147,9 @@ jobs:
           if ((Get-FileHash $model -Algorithm SHA256).Hash -ne '394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2') { throw 'not the model' }
           # As installed: Vulkan's loader beside the program. This machine has no graphics card: the
           # worker must say so and type up on the processor.
-          Copy-Item windows\app\src-tauri\vulkan\vulkan-1.dll windows\target\x86_64-pc-windows-msvc\release\
+          Copy-Item windows\app\src-tauri\vulkan\vulkan-1.dll $env:CARGO_TARGET_DIR\x86_64-pc-windows-msvc\release\
           $out, $log = "$env:RUNNER_TEMP\test-call.txt", "$env:RUNNER_TEMP\worker.log"
-          $worker = Start-Process windows\target\x86_64-pc-windows-msvc\release\typedup.exe -PassThru -NoNewWindow `
+          $worker = Start-Process $env:CARGO_TARGET_DIR\x86_64-pc-windows-msvc\release\typedup.exe -PassThru -NoNewWindow `
             -ArgumentList '--transcribe-worker', '--audio', 'windows\tools\test-call\test-call.m4a', '--out', $out, '--model', $model `
             -RedirectStandardError $log
           # Its lines come out even when it is too slow (they are what tells where the time goes).
