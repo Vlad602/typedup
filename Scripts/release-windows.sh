@@ -117,16 +117,24 @@ WORK="$(mktemp -d)"; trap 'rm -rf "${WORK:?}"' EXIT
 if [[ -z "$FROM" ]]; then
     # A run of any commit whose Windows code is HEAD's builds the same installers: after a docs-only
     # commit the workflow does not run (its `paths`), and none is needed.
-    IFS=',' read -r -a BUILT_FROM <<< "$(sed -n "s/^ *paths: *\[\(.*\)\]/\1/p" .github/workflows/windows.yml | head -1 | tr -d "' ")"
-    [[ ${#BUILT_FROM[@]} -gt 0 ]] || die "no paths: in .github/workflows/windows.yml"
+    IFS=',' read -r -a BUILT_FROM <<< "$(sed -n "s/^ *paths: *\[\(.*\)\]/\1/p" .github/workflows/windows.yml | head -1 | tr -d "'\" ")"
     PATHSPEC=(); for p in "${BUILT_FROM[@]}"; do PATHSPEC+=(":(glob)$p"); done
+    # A pathspec that names nothing makes every run look the same: fail closed if the parse went wrong.
+    [[ ${#PATHSPEC[@]} -gt 0 ]] && git ls-files -- "${PATHSPEC[@]}" | grep -qx "$CONF" \
+        || die "could not read the paths: of .github/workflows/windows.yml (they must cover $CONF)"
+    # Only builds of our own main: pushes and hand-started runs. A fork's pull request can carry a
+    # branch named main too.
+    RUNS="$(gh run list --workflow windows.yml --branch main --status success -L 100 --json databaseId,headSha,event \
+        -q '.[] | select(.event == "push" or .event == "workflow_dispatch") | "\(.databaseId) \(.headSha)"')" \
+        || die "could not list the windows runs (gh run list --workflow windows.yml)"
     RUN=""
     while read -r id sha; do
-        if git cat-file -e "$sha^{commit}" 2>/dev/null && git diff --quiet "$sha" HEAD -- "${PATHSPEC[@]}"; then
+        [[ -n "$id" ]] || continue
+        if git merge-base --is-ancestor "$sha" HEAD 2>/dev/null && git diff --quiet "$sha" HEAD -- "${PATHSPEC[@]}"; then
             RUN="$id"; echo "==> the installers GitHub built from $(git rev-parse --short "$sha") (the same Windows code as $(git rev-parse --short HEAD))"
             break
         fi
-    done < <(gh run list --workflow windows.yml --branch main --status success -L 30 --json databaseId,headSha -q '.[] | "\(.databaseId) \(.headSha)"')
+    done <<< "$RUNS"
     [[ -n "$RUN" ]] || die "no green windows run for this Windows code yet (gh run list --workflow windows.yml)"
     gh run download "$RUN" -D "$WORK/run"
     FROM="$WORK/run"
