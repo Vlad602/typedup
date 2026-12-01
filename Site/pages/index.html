@@ -31,6 +31,9 @@
         </div>
         <p class="phone-only phone-note"><b>{{name}} is an app for Mac and Windows.</b> Open this page on your computer to download it, or <a href="{{mail_link}}">email yourself the link</a>.</p>
         <p class="fine">Mac: macOS {{min_macos}} or later, Apple silicon. Windows: 10 or 11, an early version. No account{{#if selling}}, no subscription{{/if}}.{{#if selling}} The Mac app is free for {{trial_days}} days.{{/if}}</p>
+{{#unless notarized}}
+        <p class="fine">Mac says it can’t check the app? Close the warning, then open System Settings → Privacy &amp; Security and press Open Anyway (<a href="#questions">details below</a>).</p>
+{{/unless}}
         <p class="fine">Windows on Arm? <a href="{{windows_arm64_download_url}}">Get the Arm64 installer.</a> If Windows says it protected your PC: More info, then Run anyway (<a href="#questions">details below</a>).</p>
     </div>
 
