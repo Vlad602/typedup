@@ -160,6 +160,9 @@ impl Side {
     pub fn shorten(&mut self) {
         const PAD: usize = 100; // frames: 1 s each way, so a pause under 2 s stays whole
         let Some(t) = self.threshold else { return };
+        if !self.map.is_empty() {
+            return; // once: the frames' places are the whole track's
+        }
         let n = self.levels.power.len();
         let mut keep = vec![false; n];
         for (f, _) in self.levels.power.iter().enumerate().filter(|&(_, &p)| p > t) {
@@ -175,8 +178,7 @@ impl Side {
             self.samples.copy_within(a..b, written); // written <= a: frames only ever move back
             written += b - a;
         }
-        self.samples.truncate(written);
-        self.samples.shrink_to_fit();
+        self.samples.truncate(written); // no shrink_to_fit: it may copy, a second track at once
     }
 
     /// A time in what Whisper read (seconds) on the whole track; unchanged before `shorten`.

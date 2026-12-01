@@ -391,8 +391,8 @@ fn recognize(
     let end_of_text = context.token_eot();
     let (mut words, mut dropped) = (Vec::new(), 0);
     for segment in state.as_iter() {
-        // Times on the whole track: Whisper read it without its long silences (`Side::shorten`).
-        let (start, end) = (side.track_time(segment.start_timestamp() as f64 / 100.0), side.track_time(segment.end_timestamp() as f64 / 100.0));
+        // Times in what Whisper read (no long silences, `Side::shorten`); onto the track at the end.
+        let (start, end) = (segment.start_timestamp() as f64 / 100.0, segment.end_timestamp() as f64 / 100.0);
         // Tokens into words: a token that starts with a space starts a word. Bytes first — a letter
         // can be split between two tokens.
         let mut pieces: Vec<(Vec<u8>, f64, f64)> = Vec::new();
@@ -405,7 +405,7 @@ fn recognize(
             let data = token.token_data();
             // DTW's time is where the token is said; without it, whisper.cpp's own estimate.
             let (t0, t1) = if data.t_dtw >= 0 { (data.t_dtw, data.t_dtw) } else { (data.t0, data.t1) };
-            let (t0, t1) = (side.track_time(t0 as f64 / 100.0), side.track_time(t1 as f64 / 100.0));
+            let (t0, t1) = (t0 as f64 / 100.0, t1 as f64 / 100.0);
             match pieces.last_mut() {
                 Some(word) if !bytes.starts_with(b" ") => {
                     word.0.extend_from_slice(bytes);
@@ -418,7 +418,7 @@ fn recognize(
         if is_hallucination(&text, pieces.len(), segment.no_speech_probability()) {
             continue;
         }
-        if !side.has_speech(start, end) {
+        if !side.has_speech(side.track_time(start), side.track_time(end)) {
             dropped += 1;
             continue;
         }
@@ -430,7 +430,9 @@ fn recognize(
             // whisper.cpp's token times are rough: one off its segment takes the segment's.
             let s = if (start..=end).contains(&t0) { t0 } else { start };
             let e = if (s..=end).contains(&t1) { t1 } else { end };
-            words.push(Word { text, start: s, end: e });
+            // A word keeps the length Whisper heard: one across a dropped silence would span it.
+            let at = side.track_time(s);
+            words.push(Word { text, start: at, end: at + (e - s) });
         }
     }
     eprintln!(
