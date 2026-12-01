@@ -22,7 +22,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use typedup_core::sides::{first_is_mix, is_hallucination, owner_label, probe_windows, vote, Levels, Side};
+use typedup_core::sides::{first_is_mix, is_hallucination, owner_label, probe_windows, settled, vote, Levels, Side};
 use typedup_core::transcript::{interleave, render, side_lines, Word};
 use whisper_rs::{DtwMode, DtwModelPreset, DtwParameters, FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 use windows::core::{Interface, GUID, HSTRING, PCWSTR};
@@ -283,17 +283,28 @@ fn transcribe_file(model: &Path, audio: &Path) -> Result<String, String> {
         std::fs::metadata(model).map_or(0, |m| m.len() / 1_000_000)
     );
     eprintln!("whisper.cpp: {}", whisper_rs::print_system_info().trim());
-    // The job's percent: each side read weighs its audio's length.
-    let total = [&room, &call].iter().filter(|s| s.threshold.is_some()).map(|s| s.seconds()).sum::<f64>();
-    let mut before = 0.0;
-    let (mut lines, mut held, mut room_language) = (Vec::new(), None::<String>, None);
-    for (name, side) in [("room", &mut room), ("call", &mut call)] {
+    // The language first, on the whole track (`speech_only`); then each side loses its long silences.
+    let (mut languages, mut held) = ([None, None], None::<String>);
+    for ((name, side), chosen) in [("room", &mut room), ("call", &mut call)].into_iter().zip(&mut languages) {
         if side.threshold.is_none() {
-            eprintln!("{name}: no speech on its track");
             continue;
         }
         let (voted, language) = language(&context, side, name, held.as_deref(), threads);
         held = held.or(voted);
+        *chosen = language;
+        let whole = side.seconds();
+        side.shorten();
+        eprintln!("{name}: Whisper reads {:.0} s of {whole:.0} s (long silences dropped)", side.seconds());
+    }
+    // The job's percent: each side read weighs its audio's length.
+    let total = [&room, &call].iter().filter(|s| s.threshold.is_some()).map(|s| s.seconds()).sum::<f64>();
+    let mut before = 0.0;
+    let (mut lines, mut room_language) = (Vec::new(), None);
+    for ((name, side), language) in [("room", &mut room), ("call", &mut call)].into_iter().zip(languages) {
+        if side.threshold.is_none() {
+            eprintln!("{name}: no speech on its track");
+            continue;
+        }
         let (words, used) = recognize(&context, side, name, language.as_deref(), threads, (before, total))?;
         before += side.seconds();
         if name == "room" {
@@ -325,6 +336,9 @@ fn language(context: &WhisperContext, side: &Side, name: &str, other: Option<&st
                 if let (Some(code), Some(&p)) = (whisper_rs::get_lang_str(id), probabilities.get(id as usize)) {
                     detected.push((code.to_string(), p));
                 }
+            }
+            if settled(&detected, other) {
+                break;
             }
         }
     }
@@ -377,6 +391,7 @@ fn recognize(
     let end_of_text = context.token_eot();
     let (mut words, mut dropped) = (Vec::new(), 0);
     for segment in state.as_iter() {
+        // Times in what Whisper read (no long silences, `Side::shorten`); onto the track at the end.
         let (start, end) = (segment.start_timestamp() as f64 / 100.0, segment.end_timestamp() as f64 / 100.0);
         // Tokens into words: a token that starts with a space starts a word. Bytes first — a letter
         // can be split between two tokens.
@@ -403,7 +418,7 @@ fn recognize(
         if is_hallucination(&text, pieces.len(), segment.no_speech_probability()) {
             continue;
         }
-        if !side.has_speech(start, end) {
+        if !side.has_speech(side.track_time(start), side.track_time(end)) {
             dropped += 1;
             continue;
         }
@@ -415,7 +430,9 @@ fn recognize(
             // whisper.cpp's token times are rough: one off its segment takes the segment's.
             let s = if (start..=end).contains(&t0) { t0 } else { start };
             let e = if (s..=end).contains(&t1) { t1 } else { end };
-            words.push(Word { text, start: s, end: e });
+            // A word keeps the length Whisper heard: one across a dropped silence would span it.
+            let at = side.track_time(s);
+            words.push(Word { text, start: at, end: at + (e - s) });
         }
     }
     eprintln!(
