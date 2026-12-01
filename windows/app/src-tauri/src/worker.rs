@@ -86,6 +86,8 @@ fn run(
         .arg(ARGUMENT)
         .args([Path::new("--audio"), audio, Path::new("--out"), out.as_path(), Path::new("--model"), model])
         .args(cpu.then_some("--cpu"))
+        // Again on the processor: Vulkan's drivers off as well, in case it was one of them that failed.
+        .envs(cpu.then_some(("VK_LOADER_DRIVERS_DISABLE", "*")))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -112,8 +114,10 @@ fn run(
             for line in BufReader::new(stderr).split(b'\n').map_while(Result::ok) {
                 let line = String::from_utf8_lossy(&line);
                 let Some((side, percent, overall)) = typedup_core::progress::parse(&line) else {
-                    if line.starts_with(GPU_LINE) {
+                    if line.starts_with(VULKAN_LINE) || line.starts_with(GPU_LINE) {
                         told.store(true, Ordering::Relaxed);
+                    } else if line.starts_with(CPU_LINE) {
+                        told.store(false, Ordering::Relaxed);
                     }
                     log::info!("[transcribe] {}", line.trim_end());
                     continue;
@@ -196,23 +200,32 @@ fn job() -> Option<HANDLE> {
     raw.map(|raw| HANDLE(raw as *mut _))
 }
 
-/// What the worker says when it runs on a graphics card: a failure there is tried again on the processor.
+/// What the worker says about where it runs. From the first two on, until the third, a failure is tried
+/// again on the processor (`run`): Vulkan and its driver are in play, even before a card is found.
+const VULKAN_LINE: &str = "device: looking for a graphics card";
 const GPU_LINE: &str = "device: graphics card ";
+const CPU_LINE: &str = "device: the processor";
 
-/// The graphics card whisper.cpp takes (its first, `whisper_backend_init_gpu`), by its name; none
-/// without one, without its driver, and in a build without Vulkan (Arm64).
-fn graphics_card() -> Option<String> {
+/// The graphics card to run on: its place among ggml's graphics devices (whisper.cpp's `gpu_device`) and
+/// its name. A separate card only: graphics built into the processor may well be slower than the
+/// processor itself (not measured yet), so it is only named in the log. None without a card, without its
+/// driver, and in a build without Vulkan (Arm64).
+fn graphics_card() -> Option<(i32, String)> {
     use whisper_rs::whisper_rs_sys as ggml;
-    unsafe {
-        (0..ggml::ggml_backend_dev_count())
-            .map(|i| ggml::ggml_backend_dev_get(i))
-            .find(|&device| {
-                let kind = ggml::ggml_backend_dev_type(device);
-                kind == ggml::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_GPU
-                    || kind == ggml::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_IGPU
-            })
-            .map(|device| std::ffi::CStr::from_ptr(ggml::ggml_backend_dev_description(device)).to_string_lossy().into_owned())
+    let mut index = 0;
+    for i in 0..unsafe { ggml::ggml_backend_dev_count() } {
+        let device = unsafe { ggml::ggml_backend_dev_get(i) };
+        let kind = unsafe { ggml::ggml_backend_dev_type(device) };
+        let name = unsafe { std::ffi::CStr::from_ptr(ggml::ggml_backend_dev_description(device)) }.to_string_lossy().into_owned();
+        if kind == ggml::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_GPU {
+            return Some((index, name));
+        }
+        if kind == ggml::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_IGPU {
+            eprintln!("device: {name}, built into the processor, not used");
+            index += 1;
+        }
     }
+    None
 }
 
 /// Processor cores, not their hyper-threads: ggml's threads wait for each other by spinning (under
@@ -310,17 +323,26 @@ fn transcribe_file(model: &Path, audio: &Path, cpu: bool) -> Result<String, Stri
     // stays off: DTW needs it off, and on a processor it was the slower (2026-11-27, `01-decisions.md`).
     let dtw = DtwParameters { mode: DtwMode::ModelPreset { model_preset: DtwModelPreset::LargeV3Turbo }, ..Default::default() };
     // A graphics card when there is one (Vulkan, the x64 build), unless the app asked again on the
-    // processor (`--cpu`, after a failure on the card).
+    // processor (`--cpu`, after a failure on the card). Said before the model goes onto it: a failure
+    // from here on is tried again on the processor (`run`).
+    if !cpu {
+        eprintln!("{VULKAN_LINE}");
+    }
     let gpu = if cpu { None } else { graphics_card() };
-    let settings = WhisperContextParameters { dtw_parameters: dtw, use_gpu: gpu.is_some(), ..Default::default() };
+    match &gpu {
+        Some((_, card)) => eprintln!("{GPU_LINE}{card}"),
+        None => eprintln!("{CPU_LINE}"),
+    }
+    let settings = WhisperContextParameters {
+        dtw_parameters: dtw,
+        use_gpu: gpu.is_some(),
+        gpu_device: gpu.as_ref().map_or(0, |(index, _)| *index),
+        ..Default::default()
+    };
     let context = WhisperContext::new_with_params(model, settings).map_err(|e| format!("the speech model: {e}"))?;
     // Each core, at most 8 (more hardly helps): the process runs below normal while a call is on
     // (`set_priority`). On a graphics card they do what is left on the processor.
     let threads = physical_cores().clamp(1, 8);
-    match &gpu {
-        Some(card) => eprintln!("{GPU_LINE}{card}"),
-        None => eprintln!("device: the processor"),
-    }
     eprintln!("model loaded in {:.1} s", loading.elapsed().as_secs_f64());
     // Why it is as fast as it is: the numbers that decide the threads and the model.
     eprintln!(

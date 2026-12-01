@@ -99,8 +99,11 @@ jobs:
           $dlls = & $dumpbin.FullName /nologo /dependents windows\target\${{ matrix.target }}\release\typedup.exe
           $dlls
           if ($dlls -match '(?i)(msvcp|vcruntime|vcomp)\w*\.dll') { throw 'the app needs the Visual C++ runtime' }
-          # x64: Vulkan's loader only delay-loaded, so a PC without it still opens the app (.cargo/config.toml).
+          # x64: Vulkan's loader only delay-loaded, so a PC without it still opens the app (.cargo/config.toml);
+          # the loader itself needs no Visual C++ runtime either.
           if ('${{ matrix.target }}' -eq 'x86_64-pc-windows-msvc') {
+            $loader = & $dumpbin.FullName /nologo /dependents windows\app\src-tauri\vulkan\vulkan-1.dll
+            if ($loader -match '(?i)(msvcp|vcruntime|vcomp)\w*\.dll') { throw 'vulkan-1.dll needs the Visual C++ runtime' }
             $text = $dlls -join "`n"
             $at = $text.IndexOf('delay load dependencies')
             if ($at -lt 0 -or $text.Substring($at) -notmatch '(?i)vulkan-1\.dll') { throw 'vulkan-1.dll is not delay-loaded' }
@@ -112,10 +115,9 @@ jobs:
         run: |
           $setup = Get-ChildItem windows\target\x86_64-pc-windows-msvc\release\bundle\nsis\*.exe | Select-Object -First 1
           Start-Process $setup.FullName -ArgumentList '/S' -Wait
-          $dll = Get-ChildItem $env:LOCALAPPDATA -Filter vulkan-1.dll -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $dll) { throw 'the installer put no vulkan-1.dll' }
-          Get-ChildItem $dll.Directory | Format-Table Name, Length | Out-Host
-          if (-not (Get-ChildItem $dll.Directory -Filter *.exe)) { throw "vulkan-1.dll is not beside the app: $($dll.Directory)" }
+          $app = "$env:LOCALAPPDATA\Typed Up"
+          Get-ChildItem $app -ErrorAction Continue | Format-Table Name, Length | Out-Host
+          if (-not (Test-Path "$app\vulkan-1.dll") -or -not (Get-ChildItem $app -Filter *.exe)) { throw "no vulkan-1.dll beside the app in $app" }
       - uses: actions/upload-artifact@v4
         with:
           name: typedup-${{ matrix.target }}
@@ -152,7 +154,7 @@ jobs:
           Get-Content $log -Encoding UTF8
           if (-not $done) { throw 'the transcription took longer than 30 min' }
           if ($worker.ExitCode -ne 0) { throw "the transcription process ended with $($worker.ExitCode)" }
-          if (-not (Select-String -Path $log -Pattern '^device: ' -Quiet)) { throw 'the worker did not say where it runs' }
+          if (-not (Select-String -Path $log -Pattern '^device: the processor' -Quiet)) { throw 'the worker did not say it runs on the processor' }
           $text = Get-Content $out -Raw -Encoding UTF8
           $text
           $speakers = [regex]::Matches($text, '(?m)^(.+?) \[\d\d:\d\d\]:') | ForEach-Object { $_.Groups[1].Value }

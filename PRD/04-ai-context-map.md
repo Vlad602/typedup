@@ -448,10 +448,13 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      {path, percent} — строка записи в главном окне «… · Transcribing: 45%»;
                                      в лог — раз в 10 %: `[transcribe] 40% (call side 22%) after 512 s`.
                                      Где идёт: сборка x64 — с Vulkan (whisper-rs `vulkan`, только
-                                     x86_64 в Cargo.toml): первая видеокарта ggml → `use_gpu`, строка
-                                     `device: graphics card <имя>`, иначе `device: the processor`. Упал
-                                     воркер на видеокарте — та же запись сразу снова с `--cpu` (строка
-                                     `… on the graphics card; again on the processor`). vulkan-1.dll едет
+                                     x86_64 в Cargo.toml): первая отдельная видеокарта ggml → `use_gpu` и
+                                     `gpu_device`, строка `device: graphics card <имя>`; встроенная в
+                                     процессор только называется (`…, not used`), тогда `device: the
+                                     processor`. Упал воркер после `device: looking for a graphics card`
+                                     и не дошёл до `device: the processor` — та же запись сразу снова с
+                                     `--cpu` и VK_LOADER_DRIVERS_DISABLE=* (строка `… on the graphics card;
+                                     again on the processor`). vulkan-1.dll едет
                                      в установщике (tauri.vulkan.conf.json, CI кладёт из Vulkan Runtime) и
                                      грузится отложенно (/DELAYLOAD, .cargo/config.toml): без него
                                      приложение открывается, CI это проверяет. Потоков — по ядру, до 8.
