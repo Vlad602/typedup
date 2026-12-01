@@ -4,6 +4,7 @@ const $ = (id) => document.getElementById(id);
 let action = null;
 
 async function draw() {
+    const seen = changes;
     const s = await invoke('settings');
     $('version').textContent = s.version;
     $('open-at-login').checked = s.open_at_login;
@@ -19,8 +20,8 @@ async function draw() {
     if (m.percent === null) $('model-progress').removeAttribute('value'); else $('model-progress').value = m.percent;
     $('model-retry').hidden = !m.failed;
     $('auto-transcribe').checked = s.auto_transcribe;
-    // Not while it is being typed in: a redraw would throw the typing away.
-    if (document.activeElement !== $('vocabulary')) $('vocabulary').value = s.vocabulary;
+    // The saved words, unless something newer was typed or saved meanwhile, or is being typed now.
+    if (changes === seen && typing === null && document.activeElement !== $('vocabulary')) $('vocabulary').value = s.vocabulary;
     const days = s.delete_after_days;
     $('delete-old').checked = days !== null;
     $('delete-after').hidden = days === null;
@@ -57,12 +58,22 @@ $('use-default').addEventListener('click', () => folderChange('use_default_folde
 $('model-retry').addEventListener('click', () => invoke('retry_model'));
 $('auto-transcribe').addEventListener('change', (e) =>
     invoke('set_auto_transcribe', { on: e.target.checked }).finally(draw));
-// Saved a moment after each pause in typing, not when the field is left: closing the window does not leave it.
-let typing = null;
-$('vocabulary').addEventListener('input', (e) => {
+// "Vocabulary": saved a moment after each pause in typing, and at once on leaving the field or the window
+// (its timer goes with the window). `changes` keeps a redraw that began earlier from putting old words back.
+let typing = null, changes = 0;
+const saveVocabulary = () => {
     clearTimeout(typing);
-    typing = setTimeout(() => invoke('set_vocabulary', { text: e.target.value }).catch((error) => console.error(error)), 400);
+    typing = null;
+    changes++;
+    invoke('set_vocabulary', { text: $('vocabulary').value }).catch((error) => console.error(error));
+};
+$('vocabulary').addEventListener('input', () => {
+    changes++;
+    clearTimeout(typing);
+    typing = setTimeout(saveVocabulary, 400);
 });
+$('vocabulary').addEventListener('blur', () => typing !== null && saveVocabulary());
+window.addEventListener('pagehide', () => typing !== null && saveVocabulary());
 $('delete-old').addEventListener('change', (e) =>
     invoke('set_delete_after_days', { days: e.target.checked ? 7 : null }).finally(draw));
 $('delete-after').addEventListener('change', (e) =>
