@@ -88,22 +88,9 @@ public actor Transcriber {
     /// The speech model's folder, when the caller knows it: a transcription process (the app's
     /// `TranscriptionWorker`) runs no `ModelSetup` of its own and is handed the app's.
     private let givenWhisperFolder: URL?
-    /// "Vocabulary" from Settings as Whisper's prompt (`prompt(_:)`), or empty: names and terms it is
-    /// then more likely to spell this way. WhisperKit gives it to every 30-second window.
-    private let vocabulary: String
 
-    public init(whisperFolder: URL? = nil, vocabulary: String = "") {
+    public init(whisperFolder: URL? = nil) {
         givenWhisperFolder = whisperFolder
-        self.vocabulary = Self.prompt(vocabulary)
-    }
-
-    /// One list, a comma between the words however they were typed (lines or commas); the same as
-    /// the Windows app's `sides::prompt`.
-    public static func prompt(_ vocabulary: String) -> String {
-        vocabulary.split(whereSeparator: { $0 == "," || $0.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) } })
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-            .joined(separator: ", ")
     }
 
     /// Lazily download (first run) / load the models. Subsequent calls are no-ops. Getting them
@@ -450,10 +437,6 @@ public actor Transcriber {
                                       language: language,
                                       wordTimestamps: true)
         if language == nil { options.detectLanguage = true }
-        if !vocabulary.isEmpty, let tokenizer = whisper.tokenizer {
-            options.promptTokens = tokenizer.encode(text: " " + vocabulary)
-                .filter { $0 < tokenizer.specialTokens.specialTokenBegin }
-        }
 
         let results = try await whisper.transcribe(audioArray: samples, decodeOptions: options)
         var words: [WordToken] = []

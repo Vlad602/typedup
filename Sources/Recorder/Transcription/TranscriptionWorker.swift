@@ -44,7 +44,7 @@ enum TranscriptionWorker {
     // MARK: - The app's side
 
     /// Transcribes one recording in a worker and returns the text (empty: no speech).
-    static func transcribe(audio: URL, names: NameOptions, vocabulary: String, whisperFolder: URL?) async throws -> String {
+    static func transcribe(audio: URL, names: NameOptions, whisperFolder: URL?) async throws -> String {
         let fm = FileManager.default
         // A folder on the recording's own volume, so that the clone below is a clone, not a copy.
         let work = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: audio, create: true)
@@ -58,7 +58,6 @@ enum TranscriptionWorker {
         if !names.ownerName.isEmpty { arguments += ["--owner", names.ownerName] }
         if let model = names.modelURL { arguments += ["--names-model", model.path] }
         if let whisperFolder { arguments += ["--whisper-folder", whisperFolder.path] }
-        if !vocabulary.isEmpty { arguments += ["--vocabulary", vocabulary] }
 
         let process = Process()
         process.executableURL = Bundle.main.executableURL
@@ -162,7 +161,7 @@ enum TranscriptionWorker {
         Task {
             var code: Int32 = 0
             do {
-                let body = try await Transcriber(whisperFolder: whisperFolder, vocabulary: value("--vocabulary") ?? "")
+                let body = try await Transcriber(whisperFolder: whisperFolder)
                     .transcribe(audioURL: URL(fileURLWithPath: audio), names: names)
                 try Data(body.utf8).write(to: URL(fileURLWithPath: out), options: .atomic)
             } catch {

@@ -68,8 +68,6 @@ enum Diagnostics {
         out.row("Browsers", app.detectBrowserMeetings ? "on" : "off")
         out.row("Microphone", app.selectedMicrophoneUID == nil ? "system default" : "a chosen device")
         out.row("Your name", app.ownerName.isEmpty ? "not set" : "set")
-        let words = Transcriber.prompt(app.vocabulary)
-        out.row("Vocabulary", words.isEmpty ? "not set" : "\(words.components(separatedBy: ", ").count) words")
         out.row("Folder rules", "\(app.folderRules.count)")
 
         let recordings = app.recordings
