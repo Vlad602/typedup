@@ -106,6 +106,10 @@ pub fn open_transcript(app: AppHandle, path: String) -> Result<(), String> {
 #[tauri::command]
 pub fn transcript_text(app: AppHandle, path: String) -> Result<String, String> {
     let text = recording(&app, &path)?.with_extension("txt");
+    // Not through a link: one placed next to the recording would hand any file to the clipboard.
+    if !std::fs::symlink_metadata(&text).is_ok_and(|m| m.is_file()) {
+        return Err(format!("no transcript: {}", text.display()));
+    }
     std::fs::read_to_string(&text).map_err(|e| format!("{}: {e}", text.display()))
 }
 
