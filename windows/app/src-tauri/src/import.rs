@@ -13,9 +13,11 @@ use std::sync::Mutex;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use windows::core::HSTRING;
+use typedup_core::sides::{first_is_mix, Levels};
 use windows::Win32::Media::MediaFoundation::{
-    MFAudioFormat_AAC, MFAudioFormat_PCM, MFCreateAttributes, MFCreateSinkWriterFromURL, MFStartup, MFTranscodeContainerType_MPEG4,
-    MFSTARTUP_NOSOCKET, MF_SOURCE_READER_FIRST_AUDIO_STREAM, MF_TRANSCODE_CONTAINERTYPE, MF_VERSION,
+    MFAudioFormat_AAC, MFAudioFormat_PCM, MFCreateAttributes, MFCreateSinkWriterFromURL, MFCreateSourceReaderFromURL, MFMediaType_Audio,
+    MFStartup, MFTranscodeContainerType_MPEG4, MFSTARTUP_NOSOCKET, MF_MT_MAJOR_TYPE, MF_SOURCE_READER_FIRST_AUDIO_STREAM,
+    MF_TRANSCODE_CONTAINERTYPE, MF_VERSION,
 };
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
 
@@ -23,6 +25,11 @@ use crate::{recorder, transcription, worker, writer};
 
 /// One import at a time: the next file's name is looked for once this one's file is there.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+/// An import is going: an update waits for it (it would stop it, and the file would never appear).
+pub fn busy() -> bool {
+    matches!(ONE_AT_A_TIME.try_lock(), Err(std::sync::TryLockError::WouldBlock))
+}
 
 /// The main window's line about an import ("import-changed"): its text, none to take the line away;
 /// `done`: the import is over (what is said then goes by itself after a while).
@@ -92,7 +99,11 @@ fn one(app: &AppHandle, source: &Path) -> Result<f64, String> {
     let folder = recorder::folder(app)?;
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let stem = source.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-    let name = typedup_core::folders::import_name(&stem, |name| folder.join(format!("{name}.m4a")).exists());
+    // Taken: by a recording, by a file half imported, or by a transcript left without its recording
+    // (the new recording would be shown with that text and never get its own).
+    let name = typedup_core::folders::import_name(&stem, |name| {
+        ["m4a", "m4a.part", "txt"].iter().any(|kind| folder.join(format!("{name}.{kind}")).exists())
+    });
     // Under another name until it is whole: a half-written file is never in the list, which holds
     // every ".m4a" in the folder (`typedup_core::folders::recordings`).
     let (part, audio) = (folder.join(format!("{name}.m4a.part")), folder.join(format!("{name}.m4a")));
@@ -111,9 +122,33 @@ fn one(app: &AppHandle, source: &Path) -> Result<f64, String> {
     Ok(samples as f64 / typedup_core::timeline::RATE as f64)
 }
 
-/// The first audio track of `source` into `to` as one AAC track, 48 kHz mono; how many samples it
-/// holds. Media Foundation must be started on the thread.
+/// The stream of `source` to take the sound from: the first audio stream as Media Foundation lists
+/// them (the one Windows' players play), except in a recording of ours. That has three audio tracks,
+/// and Media Foundation lists a file's tracks last first: in one from a Mac (or from Windows
+/// 0.1.0–0.1.1) its first is the system sound alone, without the owner's voice. So there the mix is
+/// found by its sound, as the worker finds it (`worker::read_sides`).
+unsafe fn sound_stream(source: &Path) -> windows::core::Result<u32> {
+    let reader = MFCreateSourceReaderFromURL(&HSTRING::from(source.as_os_str()), None)?;
+    let mut audio = Vec::new();
+    for stream in 0u32.. {
+        let Ok(kind) = reader.GetNativeMediaType(stream, 0) else { break }; // past the last stream
+        audio.push(kind.GetGUID(&MF_MT_MAJOR_TYPE)? == MFMediaType_Audio);
+    }
+    drop(reader);
+    if audio != [true, true, true] {
+        return Ok(MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32);
+    }
+    let mut levels = [Levels::default(), Levels::default(), Levels::default()];
+    for (stream, level) in levels.iter_mut().enumerate() {
+        worker::read_stream(source, stream as u32, |samples| level.push(samples))?;
+    }
+    Ok(if first_is_mix(&levels[0].power, &levels[1].power, &levels[2].power) { 0 } else { 2 })
+}
+
+/// The sound of `source` (`sound_stream`) into `to` as one AAC track, 48 kHz mono; how many samples
+/// it holds. Media Foundation must be started on the thread.
 unsafe fn convert(source: &Path, to: &Path) -> windows::core::Result<i64> {
+    let from = sound_stream(source)?; // first: a file that is not sound leaves nothing behind
     // ".part" tells Media Foundation nothing of the kind of file to write: said here.
     let mut attributes = None;
     MFCreateAttributes(&mut attributes, 1)?;
@@ -127,7 +162,7 @@ unsafe fn convert(source: &Path, to: &Path) -> windows::core::Result<i64> {
     let (mut written, mut failed) = (0i64, None);
     let mut block: Vec<i16> = Vec::new();
     // Any rate and any channels come as 48 kHz mono (`worker::read_stream`).
-    worker::read_stream(source, MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32, |samples| {
+    worker::read_stream(source, from, |samples| {
         if failed.is_some() {
             return;
         }
@@ -186,6 +221,19 @@ fn pick_files(owner: Option<isize>) -> Option<Vec<PathBuf>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The made-up call is a recording in the Mac's order: the mix is the file's first track, which
+    /// Media Foundation lists last. A file of one track is taken as it is.
+    #[test]
+    fn a_recording_of_ours_is_taken_by_its_mix() {
+        unsafe {
+            CoInitializeEx(None, COINIT_MULTITHREADED).ok().unwrap();
+            MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET).unwrap();
+            let folder = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/test-call"));
+            assert_eq!(sound_stream(&folder.join("test-call.m4a")).unwrap(), 2);
+            assert_eq!(sound_stream(&folder.join("one-track.m4a")).unwrap(), MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32);
+        }
+    }
 
     #[test]
     fn what_the_window_says_of_refused_files() {

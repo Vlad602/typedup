@@ -206,7 +206,8 @@ fn transcribe(
 /// The text beside the recording, whole or not at all: a half-written one would count as done.
 fn save(audio: &Path, text: &str) -> Result<(), String> {
     let (part, txt) = (audio.with_extension("txt.part"), audio.with_extension("txt"));
-    std::fs::write(&part, text).and_then(|_| std::fs::rename(&part, &txt)).map_err(|e| format!("{}: {e}", txt.display()))
+    // No path in the error: it goes to the log, and a file of the person's own carries their name for it.
+    std::fs::write(&part, text).and_then(|_| std::fs::rename(&part, &txt)).map_err(|e| format!("the transcript was not saved: {e}"))
 }
 
 /// A file still there, or one whose folder cannot be reached now (a drive unplugged): its entry in a

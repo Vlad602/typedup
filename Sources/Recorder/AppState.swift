@@ -841,8 +841,11 @@ final class AppState {
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.prompt = "Transcribe"
-        guard panel.runModal() == .OK else { return }
-        importFiles(panel.urls)
+        // Not `runModal`: under a modal panel the timer that watches for calls stands still.
+        panel.begin { [weak self] response in
+            guard response == .OK else { return }
+            self?.importFiles(panel.urls)
+        }
     }
 
     /// Files picked or dropped on the window: the sound of each becomes a recording in the default
