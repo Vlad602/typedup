@@ -1,0 +1,8 @@
+0.00	café
+0.40	café
+0.80	café
+1.20	café
+10.00	café
+10.40	café
+10.80	café
+11.20	café

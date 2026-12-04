@@ -1,0 +1,4 @@
+0.00	Well,
+0.40	thank
+0.80	you
+3.60	bye
