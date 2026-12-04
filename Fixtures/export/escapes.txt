@@ -1,0 +1,3 @@
+Me [00:03]: Is a < b && b > c here?
+
+R&D <lead> [00:07]: Yes, and Q&A --> later.

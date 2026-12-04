@@ -43,6 +43,7 @@ const icons = {
     failed: icon('<path d="M8 2.5 14 13H2L8 2.5Z"/><path d="M8 6.5v3M8 11.2v.1"/>'),
     copy: icon('<rect x="5.5" y="5.5" width="8" height="8" rx="1"/><path d="M10.5 3.5V3a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/>'),
     copied: icon('<path d="m3.5 8.5 3 3 6-7"/>'),
+    export: icon('<path d="M8 10V2.5M5 5.5l3-3 3 3"/><path d="M3 9.5v3a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-3"/>'),
     transcribe: icon('<path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1Z"/><path d="M8 5.5v4M6 7.5h4"/>'),
 };
 
@@ -94,6 +95,24 @@ const copyButton = (row) => {
     });
     return b;
 };
+// "Export…": the transcript as Markdown, SRT or VTT. The format is picked in Windows' save dialog
+// (src/recordings.rs). A failure stays on the button with its reason, until the next click.
+const exportButton = (row) => {
+    const show = (svg, title, failed = false) => {
+        Object.assign(b, { innerHTML: svg, title, ariaLabel: title });
+        b.classList.toggle('badge-failed', failed);
+    };
+    const b = button('badge', 'Export…', icons.export, async () => {
+        try {
+            if (!await invoke('export_transcript', { path: row.path, heading: meta(row) })) return show(icons.export, 'Export…');
+            show(icons.copied, 'Exported');
+            setTimeout(() => show(icons.export, 'Export…'), 1500);
+        } catch (error) {
+            show(icons.failed, `Couldn’t export. ${error}`, true);
+        }
+    });
+    return b;
+};
 
 // "Nov 27, 2026, 09:00 · 12 min 05 s", and how far its transcription is while it runs.
 const meta = (row) => `${when.format(new Date(row.started))} · ${length(row.seconds)}` +
@@ -124,7 +143,7 @@ const list = async () => {
         const info = element('span', { className: 'recording-meta', textContent: meta(row) });
         text.append(element('span', { className: 'recording-name', textContent: row.name, title: row.name }), info);
         if (row.transcript === 'running') running = { row, info };
-        line.append(text, ...(row.transcript === 'done' ? [copyButton(row)] : []), badge(row));
+        line.append(text, ...(row.transcript === 'done' ? [copyButton(row), exportButton(row)] : []), badge(row));
         groups[groups.length - 1].append(line);
     }
     document.getElementById('list').replaceChildren(...groups);
