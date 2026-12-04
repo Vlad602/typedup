@@ -99,6 +99,10 @@ final class AppState {
     /// The call's app let go of the mic/speakers; the recording holds its audio in memory until
     /// the call comes back (kept) or `MeetingMonitor.stopGrace` runs out (dropped).
     private(set) var isCallQuiet = false
+    /// The same, recorded or not: `isCallQuiet` is only about a recording.
+    @ObservationIgnored private var callWentQuiet = false
+    /// A call is on now: not one that went quiet and is counted as going on for `stopGrace` more.
+    var isCallLive: Bool { isMeetingActive && !callWentQuiet }
     /// Name of the source of the active meeting (e.g. "Zoom", "Chrome"), for status.
     private(set) var activeMeetingName: String?
     /// Registry id of that source ("zoom", "chrome"), used to pick its folder rule.
@@ -1350,6 +1354,7 @@ final class AppState {
 
     private func handleCallChange(_ inCall: Bool, source: MeetingSource?) {
         isMeetingActive = inCall
+        callWentQuiet = false
         activeMeetingName = source?.name
         activeMeetingSourceID = source?.id
         if inCall {
@@ -1391,6 +1396,7 @@ final class AppState {
     /// The call went quiet (`true`) or came back (`false`). Only matters while recording: the
     /// recorder holds the audio and either writes it on or drops it at the stop.
     private func handleCallQuiet(_ quiet: Bool) {
+        callWentQuiet = quiet
         if quiet {
             Log.detect.notice("call went quiet — waiting up to \(Int(self.monitor.stopGrace))s for it to come back")
         }

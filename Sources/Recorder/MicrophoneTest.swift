@@ -43,18 +43,23 @@ import RecorderLogic
     /// Why a test may not run now, in the words shown.
     private static var busy: String? {
         if AppState.shared.isRecording { return duringRecording }
-        return AppState.shared.isMeetingActive ? duringCall : nil
+        // (A call gone quiet is as good as over for the 30 s it is still counted as going on.)
+        return AppState.shared.isCallLive ? duringCall : nil
     }
 
     /// A recording is about to open the microphone (`AppState.startRecording`): the test ends here,
-    /// and this returns only when the test's device is closed, one stopped a moment ago included.
+    /// and this returns when the test's device is closed, one stopped a moment ago included, or
+    /// after 3 seconds (`CoreAudioCapture.stop` waits as long): a device that hangs opening or
+    /// closing must not keep the recording from starting.
     /// (The look every 50 ms sees a recording too, but only after the recorder has opened the device.)
     static func closeForRecording() {
         if let test = running {
             test.end()
             test.say(duringRecording)
         }
-        Listener.waitUntilClosed()
+        if !Listener.waitUntilClosed() {
+            Log.app.notice("microphone test: still closing its microphone after 3 s — the recording starts without waiting")
+        }
     }
 
     /// `deviceID` nil: the system default. A picked microphone that is not connected does not
@@ -181,9 +186,12 @@ private final class Listener: NSObject, AVCaptureAudioDataOutputSampleBufferDele
     private static let control = DispatchQueue(label: "microphone-test.control")
     private var observers: [NSObjectProtocol] = []
 
-    /// Back when no test has a device open or opening: each one stopped so far is closed.
-    static func waitUntilClosed() {
-        control.sync {}
+    /// True when no test has a device open or opening: each one stopped so far is closed.
+    /// False after 3 seconds of waiting for that: the queue closes them when it can.
+    static func waitUntilClosed() -> Bool {
+        let done = DispatchSemaphore(value: 0)
+        control.async { done.signal() }
+        return done.wait(timeout: .now() + 3) == .success
     }
 
     init?(deviceID: String?) {

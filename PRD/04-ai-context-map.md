@@ -117,9 +117,10 @@ Sources/Recorder/
   AudioDevices.swift               перечисление устройств входа для пикера в настройках
   MicrophoneTest.swift             «Test» у пикера: уровень выбранного микрофона 10 с (своя AVCaptureSession,
                                    ничего не пишет; очередь звука — только атомарные значения, инвариант 7);
-                                   не при записи и не при звонке; не первым спрашивает macOS о микрофоне (за этим —
-                                   SettingsView); AppState.startRecording зовёт closeForRecording() до recorder.start():
-                                   устройство проверки закрыто раньше, чем его откроет запись
+                                   не при записи и не при живом звонке (AppState.isCallLive: затихший звонок не в счёт);
+                                   не первым спрашивает macOS о микрофоне (за этим — SettingsView);
+                                   AppState.startRecording зовёт closeForRecording() до recorder.start(): устройство
+                                   проверки закрыто раньше, чем его откроет запись; ждёт этого не дольше 3 с
   LoginItem.swift                  автозапуск при входе: SMAppService.mainApp (состояние читается у macOS,
                                    не хранится), запуск системой при входе — без окна (keepWindowAway);
                                    так же без окна — запуск с --background (после обновления без спроса)
