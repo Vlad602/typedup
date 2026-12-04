@@ -288,8 +288,11 @@ pub fn run_if_asked() -> Option<i32> {
         return Some(64);
     };
     eprintln!("power throttling: {}", unthrottle());
-    let cpu = args.iter().any(|a| a.to_str() == Some("--cpu"));
-    let built_in = args.iter().any(|a| a.to_str() == Some(BUILT_IN));
+    // Switches are looked for before `--prompt` only (the app puts it last): its value is the person's
+    // own words, and "--cpu" typed into Vocabulary is not a switch.
+    let switches = &args[..args.iter().position(|a| a.to_str() == Some("--prompt")).unwrap_or(args.len())];
+    let cpu = switches.iter().any(|a| a.to_str() == Some("--cpu"));
+    let built_in = switches.iter().any(|a| a.to_str() == Some(BUILT_IN));
     if built_in {
         eprintln!("built-in graphics: allowed");
     }
