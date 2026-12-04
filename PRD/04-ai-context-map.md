@@ -117,7 +117,9 @@ Sources/Recorder/
   AudioDevices.swift               перечисление устройств входа для пикера в настройках
   MicrophoneTest.swift             «Test» у пикера: уровень выбранного микрофона 10 с (своя AVCaptureSession,
                                    ничего не пишет; очередь звука — только атомарные значения, инвариант 7);
-                                   не при записи и не первым спрашивает macOS о микрофоне (за этим — SettingsView)
+                                   не при записи и не при звонке; не первым спрашивает macOS о микрофоне (за этим —
+                                   SettingsView); AppState.startRecording зовёт closeForRecording() до recorder.start():
+                                   устройство проверки закрыто раньше, чем его откроет запись
   LoginItem.swift                  автозапуск при входе: SMAppService.mainApp (состояние читается у macOS,
                                    не хранится), запуск системой при входе — без окна (keepWindowAway);
                                    так же без окна — запуск с --background (после обновления без спроса)
@@ -172,7 +174,9 @@ Sources/RecorderLogic/
                                    строки под именем и текста .txt; те же байты, что у Windows (core/src/export.rs),
                                    образцы общие — Fixtures/export (export-test)
   StoppedCall.swift                запись звонка остановлена вручную — помнится через перезапуск
-  MicLevel.swift                   «Test» микрофона: самый громкий отсчёт буфера и шкала полоски (−60…0 дБ, как на Windows)
+  MicLevel.swift                   «Test» микрофона: разбор формата отсчётов (Format: float 32, целые 16/24/32),
+                                   самый громкий отсчёт буфера, шкала полоски (−60…0 дБ, как на Windows) и
+                                   Meter — полоска держит уровень между буферами
   OldRecordings.swift              «Delete old recordings»: какие записи старше 7/14/30/90 дней (чистая функция, cleanup-test)
                                    приложения: программа звонка + когда его видели в последний раз, в
                                    настройках (`stoppedCallSource`, `stoppedCallSeen`); тот же ли это

@@ -175,8 +175,10 @@ struct SettingsView: View {
             devices = app.availableInputDevices()
             app.refreshLoginItem()
         }
-        // The test is the window's: closed, it stops. Another microphone picked: the test moves to it.
+        // The test is the window's: closed, it stops (told twice: `.onDisappear` alone is not sure
+        // for a window that reopens). Another microphone picked: the test moves to it.
         .onDisappear { microphoneTest.stop() }
+        .background(WindowClose { [microphoneTest] in microphoneTest.stop() })
         .onChange(of: app.selectedMicrophoneUID) { _, picked in
             microphoneTest.message = nil
             if microphoneTest.isRunning { microphoneTest.start(deviceID: picked) }
@@ -236,11 +238,46 @@ struct MicrophoneTestRow: View {
             if test.isRunning {
                 ProgressView(value: test.level)
                     .accessibilityLabel("Microphone level")
+                    .accessibilityValue("\(Int((test.level * 100).rounded())) percent")
             } else if let message = test.message {
                 Text(message)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+}
+
+/// Says when the window it sits in closes (`NSWindow.willCloseNotification` of that very window).
+private struct WindowClose: NSViewRepresentable {
+    let closed: @MainActor () -> Void
+
+    func makeNSView(context: Context) -> NSView { Watcher(closed: closed) }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class Watcher: NSView {
+        private let closed: @MainActor () -> Void
+        private var token: NSObjectProtocol?
+
+        init(closed: @escaping @MainActor () -> Void) {
+            self.closed = closed
+            super.init(frame: .zero)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let token { NotificationCenter.default.removeObserver(token) }
+            token = window.map { window in
+                NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [closed] _ in
+                    MainActor.assumeIsolated { closed() }
+                }
+            }
+        }
+
+        deinit {
+            if let token { NotificationCenter.default.removeObserver(token) }
         }
     }
 }

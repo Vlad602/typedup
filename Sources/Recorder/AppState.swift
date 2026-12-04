@@ -495,6 +495,8 @@ final class AppState {
         let fileName = name + ".m4a"
         let url = store.url(forFileName: fileName, in: folder)
         let recorder = CallRecorder(outputURL: url, microphoneDeviceID: selectedMicrophoneUID)
+        // Settings' microphone test lets go of the microphone before the recording opens it.
+        MicrophoneTest.closeForRecording()
         do {
             try recorder.start()
         } catch {
