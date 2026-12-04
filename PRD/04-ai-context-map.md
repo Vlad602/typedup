@@ -169,9 +169,11 @@ Sources/RecorderLogic/
                                    строки под именем и текста .txt; те же байты, что у Windows (core/src/export.rs),
                                    образцы общие — Fixtures/export (export-test)
   RepeatedWords.swift              слово, которое Whisper повторяет на шуме («и и и и и и»): из 4+ подряд остаётся
-                                   первое, так же фраза в 2–3 слова; чистая функция от текстов слов, зовётся в
-                                   Transcriber.asrWords до сборки реплик; то же, что у Windows (core/src/repeats.rs),
-                                   случаи общие — Fixtures/repeated-words (repeats-test)
+                                   первое, так же фраза в 2–3 слова. Подряд = пауза меньше секунды и (где голоса
+                                   известны) один голос. Чистая функция от слов с их временем; зовётся в
+                                   TranscriptCombiner (lines и combine) после разбивки по голосам. Слова сравниваются
+                                   рядами символов Юникода — как у Windows (core/src/repeats.rs), правишь одно —
+                                   правь другое; случаи общие — Fixtures/repeated-words (repeats-test)
   StoppedCall.swift                запись звонка остановлена вручную — помнится через перезапуск
   OldRecordings.swift              «Delete old recordings»: какие записи старше 7/14/30/90 дней (чистая функция, cleanup-test)
                                    приложения: программа звонка + когда его видели в последний раз, в
@@ -220,7 +222,8 @@ Fixtures/export/                 образцы «Export…»: <случай>.tx
                                  поэтому .gitattributes не даёт Windows менять в них концы строк. Новый случай —
                                  четыре файла и его имя в обоих списках
 Sources/repeats-test/main.swift  проверки RepeatedWords по случаям Fixtures/repeated-words (swift run repeats-test)
-Fixtures/repeated-words/         случаи повторов: <случай>.txt (слова стороны, строка — «время<Tab>слово») и
+Fixtures/repeated-words/         случаи повторов: <случай>.txt (слова стороны, строка — «начало<Tab>слово», слово
+                                 длится 0,2 с) и
                                  <случай>.kept.txt (что должно остаться, в том же виде). Читают обе проверки
                                  (repeats-test и cargo test -p typedup-core). Новый случай — два файла и имя в обоих списках
 Sources/RecorderTranscription/     таргет расшифровки (общий для приложения и transcript-test)
@@ -378,7 +381,8 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
     src/export.rs                    «Export…»: расшифровка в Markdown, SRT или VTT (= TranscriptExport, те же
                                      байты; образцы — Fixtures/export), формат — по расширению выбранного файла
     src/repeats.rs                   повтор слова на шуме: из 4+ одинаковых подряд остаётся первое (= RepeatedWords,
-                                     случаи — Fixtures/repeated-words); worker зовёт для слов стороны до side_lines
+                                     случаи — Fixtures/repeated-words); подряд = пауза меньше секунды, голосов внутри
+                                     стороны тут нет; worker зовёт для слов стороны до side_lines
     src/sources.rs                   реестр источников (id и порядок Мака, имена exe), семья — по цепочке
                                      родителей, звонок = вход И выход у семьи
     src/transcript.rs                «кто что сказал» и текст .txt (= TranscriptCombiner, формат слово в слово)
