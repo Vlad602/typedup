@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import AppKit
 import ScreenCaptureKit
+import UniformTypeIdentifiers
 import RecorderTranscription
 import RecorderLogic
 
@@ -802,6 +803,49 @@ final class AppState {
         }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString("\(heading)\n\n\(text)", forType: .string)
+    }
+
+    /// «Export»: the transcript as Markdown, SRT or VTT (`TranscriptExport`), where the save panel
+    /// says. `heading`: the line «Copy text» puts under the name.
+    func exportTranscript(_ recording: Recording, heading: String, as format: TranscriptExport.Format) {
+        let text: String
+        do {
+            text = try String(contentsOf: store.transcriptURL(for: recording), encoding: .utf8)
+        } catch {
+            return exportFailed(error)
+        }
+        let panel = NSSavePanel()
+        // The extension alone names the type. No type of ours is declared for .srt: that would change
+        // how this Mac treats every .srt file.
+        panel.allowedContentTypes = [UTType(filenameExtension: format.fileExtension, conformingTo: .plainText) ?? .plainText]
+        panel.nameFieldStringValue = "\(recording.name).\(format.fileExtension)"
+        panel.canCreateDirectories = true
+
+        let complete: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard response == .OK, let destination = panel.url else { return }
+            let file = TranscriptExport.render(format, name: recording.name, heading: heading, text: text)
+            do {
+                try Data(file.utf8).write(to: destination, options: .atomic)   // whole or not at all
+            } catch {
+                self?.exportFailed(error)
+            }
+        }
+        if let window = NSApp.keyWindow {
+            panel.beginSheetModal(for: window, completionHandler: complete)
+        } else {
+            complete(panel.runModal())
+        }
+    }
+
+    /// Said as macOS says a save that failed: its own alert, on the window. The log gets no names.
+    private func exportFailed(_ error: Error) {
+        Log.store.error("transcript export failed: \(error.logCode, privacy: .public) \(String(describing: error), privacy: .private)")
+        let alert = NSAlert(error: error)
+        if let window = NSApp.keyWindow {
+            alert.beginSheetModal(for: window)
+        } else {
+            alert.runModal()
+        }
     }
     func openTranscript(_ recording: Recording) { store.openTranscript(recording) }
 

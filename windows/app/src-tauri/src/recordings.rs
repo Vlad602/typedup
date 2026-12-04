@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 use crate::models;
 use crate::recorder;
@@ -111,6 +111,43 @@ pub fn transcript_text(app: AppHandle, path: String) -> Result<String, String> {
         return Err(format!("no transcript: {}", text.display()));
     }
     std::fs::read_to_string(&text).map_err(|e| format!("{}: {e}", text.display()))
+}
+
+/// "Export…": the transcript as Markdown, SRT or VTT (`typedup_core::export`) where Windows' own save
+/// dialog says, in the format picked in its "Save as type" list. `heading`: the line "Copy text" puts
+/// under the name. The file's name when saved, none when cancelled.
+#[tauri::command]
+pub async fn export_transcript(app: AppHandle, path: String, heading: String) -> Result<Option<String>, String> {
+    use typedup_core::export::{render, Format, FORMATS};
+    let text = transcript_text(app.clone(), path.clone())?;
+    let name = recording(&app, &path)?.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let owner = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize);
+    let offered = format!("{name}.{}", FORMATS[0].1);
+    let picked = std::thread::spawn(move || crate::diagnostics::pick_file(owner, "Export", &offered, FORMATS[0].1, &FORMATS))
+        .join()
+        .map_err(|_| "the save dialog failed")?;
+    let Some(file) = picked else { return Ok(None) };
+    let format = Format::of(&file.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default());
+    // Whole or not at all, as the transcript itself is saved: written beside it under a name of our
+    // own, which `create_new` refuses to take from a file that is already there.
+    let mut part = file.clone().into_os_string();
+    part.push(format!(".{}.typedup-part", std::process::id()));
+    let saved = (|| -> std::io::Result<()> {
+        use std::io::Write;
+        let mut to = std::fs::OpenOptions::new().write(true).create_new(true).open(&part)?;
+        // Ours from here on: taken away again if the rest fails.
+        let written = to.write_all(render(format, &name, &heading, &text).as_bytes());
+        drop(to);
+        written.and_then(|_| std::fs::rename(&part, &file)).inspect_err(|_| {
+            let _ = std::fs::remove_file(&part);
+        })
+    })();
+    saved.map_err(|e| {
+        log::error!("[export] not saved: {e}");
+        e.to_string()
+    })?;
+    log::info!("[export] saved as {format:?}");
+    Ok(file.file_name().map(|n| n.to_string_lossy().into_owned()))
 }
 
 #[tauri::command]
