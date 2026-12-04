@@ -61,7 +61,8 @@ pub fn import(app: &AppHandle, files: Vec<PathBuf>) {
     }
     let app = app.clone();
     std::thread::spawn(move || {
-        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = app.emit("settings-changed", ()); // an open Settings says the update waits for the import
         let count = files.len();
         tell(&app, if count == 1 { "Importing a file…".to_string() } else { format!("Importing {count} files…") }, false);
         let ready = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok().and_then(|_| MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET)) };
@@ -81,6 +82,8 @@ pub fn import(app: &AppHandle, files: Vec<PathBuf>) {
             }
         }
         tell(&app, refused(failed, count), true);
+        drop(turn);
+        let _ = app.emit("settings-changed", ()); // …and that it no longer does
     });
 }
 
@@ -99,10 +102,11 @@ fn one(app: &AppHandle, source: &Path) -> Result<f64, String> {
     let folder = recorder::folder(app)?;
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let stem = source.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-    // Taken: by a recording, by a file half imported, or by a transcript left without its recording
-    // (the new recording would be shown with that text and never get its own).
+    // Taken: by a recording, or by a transcript left without its recording (the new recording would
+    // be shown with that text and never get its own). A ".m4a.part" left by an import that was cut
+    // short takes no name: imports go one at a time, so it is nobody's, and this one writes over it.
     let name = typedup_core::folders::import_name(&stem, |name| {
-        ["m4a", "m4a.part", "txt"].iter().any(|kind| folder.join(format!("{name}.{kind}")).exists())
+        ["m4a", "txt"].iter().any(|kind| folder.join(format!("{name}.{kind}")).exists())
     });
     // Under another name until it is whole: a half-written file is never in the list, which holds
     // every ".m4a" in the folder (`typedup_core::folders::recordings`).
@@ -140,7 +144,10 @@ unsafe fn sound_stream(source: &Path) -> windows::core::Result<u32> {
     }
     let mut levels = [Levels::default(), Levels::default(), Levels::default()];
     for (stream, level) in levels.iter_mut().enumerate() {
-        worker::read_stream(source, stream as u32, |samples| level.push(samples))?;
+        // A track that does not decode: not a recording of ours to look into, taken as any other file.
+        if worker::read_stream(source, stream as u32, |samples| level.push(samples)).is_err() {
+            return Ok(MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32);
+        }
     }
     Ok(if first_is_mix(&levels[0].power, &levels[1].power, &levels[2].power) { 0 } else { 2 })
 }

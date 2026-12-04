@@ -4,6 +4,10 @@ import AppKit
 @main
 enum Launch {
     static func main() {
+        // `--mcp` and `--meetings`: the recordings for Claude, Cursor and a terminal (`Meetings`).
+        // Known by the first argument only, so before every mode that looks at all of them: words to
+        // search for (`--meetings search --transcribe-worker`) start nothing else.
+        Meetings.runIfAsked()
         // A copy of the app started only to ask macOS one question and leave with the answer
         // (`Permissions.screenRecordingSwitchedOn`) — before anything of AppKit or the app is up.
         if CommandLine.arguments.contains(Permissions.checkArgument) {

@@ -285,7 +285,7 @@ private struct RecordingRow: View {
 
             VStack(alignment: .leading, spacing: Layout.noteSpacing) {
                 RecordingNameField(recording: recording)
-                Text("\(Self.dateString(recording.startedAt)) · \(Self.durationString(recording.duration))")
+                Text("\(TimeFormat.dateString(recording.startedAt)) · \(TimeFormat.durationString(recording.duration))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -356,15 +356,16 @@ private struct RecordingRow: View {
         Button { app.revealTranscript(recording) } label: { Label("Show text", systemImage: "text.bubble") }
             .disabled(!transcriptReady)
         Button {
-            app.copyTranscript(recording, heading: "\(recording.name)\n\(Self.dateString(recording.startedAt)) · \(Self.durationString(recording.duration))")
+            app.copyTranscript(recording, heading: "\(recording.name)\n\(TimeFormat.dateString(recording.startedAt)) · \(TimeFormat.durationString(recording.duration))")
         } label: { Label("Copy text", systemImage: "doc.on.doc") }
             .disabled(!transcriptReady)
         // A submenu, as "Export" is in Mac apps: the save panel then needs no format menu of its own.
         Menu {
             ForEach(TranscriptExport.Format.allCases, id: \.self) { format in
                 Button(Self.exportTitle(format)) {
-                    app.exportTranscript(recording, heading: "\(Self.dateString(recording.startedAt)) · \(Self.durationString(recording.duration))", as: format)
+                    app.exportTranscript(recording, heading: "\(TimeFormat.dateString(recording.startedAt)) · \(TimeFormat.durationString(recording.duration))", as: format)
                 }
+                .disabled(!transcriptReady)   // each item too: a submenu's own "disabled" is not always heeded
             }
         } label: { Label("Export", systemImage: "square.and.arrow.up") }
             .disabled(!transcriptReady)
@@ -419,19 +420,6 @@ private struct RecordingRow: View {
         ringProgress = 0
     }
 
-    // Cached: DateFormatter init (locale/ICU setup) is expensive enough to be
-    // visible when many list rows materialize during a fast scroll.
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US")
-        formatter.dateFormat = "MMM d, yyyy, HH:mm"
-        return formatter
-    }()
-
-    static func dateString(_ date: Date) -> String {
-        dateFormatter.string(from: date)
-    }
-
     /// The formats of "Export", named as Windows' save dialog names them.
     static func exportTitle(_ format: TranscriptExport.Format) -> String {
         switch format {
@@ -439,16 +427,6 @@ private struct RecordingRow: View {
         case .srt: "SubRip subtitles…"
         case .vtt: "WebVTT subtitles…"
         }
-    }
-
-    static func durationString(_ duration: TimeInterval) -> String {
-        let total = Int(duration.rounded())
-        let hours = total / 3600
-        let minutes = (total % 3600) / 60
-        let seconds = total % 60
-        if hours > 0 { return String(format: "%d h %02d min", hours, minutes) }
-        if minutes > 0 { return String(format: "%d min %02d s", minutes, seconds) }
-        return String(format: "%d s", seconds)
     }
 }
 

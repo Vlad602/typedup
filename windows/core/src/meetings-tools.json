@@ -1,0 +1,36 @@
+[
+  {
+    "name": "list_meetings",
+    "description": "Lists the recorded meetings, newest first. One line each: id | date and time | length | name | transcript: yes or no.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": { "type": "integer", "minimum": 1, "maximum": 200, "default": 20, "description": "How many meetings to list." },
+        "before": { "type": "string", "description": "Only meetings that started before this day, as YYYY-MM-DD." }
+      }
+    }
+  },
+  {
+    "name": "get_transcript",
+    "description": "Gives one meeting's transcript: its name, when it was and how long, then who said what.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The meeting's id, as list_meetings gave it." }
+      },
+      "required": ["id"]
+    }
+  },
+  {
+    "name": "search_transcripts",
+    "description": "Finds the lines of the transcripts that hold every word of the query, letter case aside. Newest meeting first: the meeting's line (id | date and time | name), under it the lines found.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": { "type": "string", "description": "The words to look for." },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20, "description": "How many lines to give." }
+      },
+      "required": ["query"]
+    }
+  }
+]
