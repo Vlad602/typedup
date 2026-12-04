@@ -97,5 +97,12 @@ $('save-diagnostics').addEventListener('click', async () => {
     }
 });
 $('open-log-folder').addEventListener('click', () => invoke('open_log_folder'));
+
+// "Copy Setup Command": Claude Code's command with the path of this program; "Copied" for a moment, as "Copy text".
+$('copy-setup-command').addEventListener('click', async () => {
+    await copy(await invoke('mcp_setup_command'));
+    $('copy-setup-command').textContent = 'Copied';
+    setTimeout(() => { $('copy-setup-command').textContent = 'Copy Setup Command'; }, 1500);
+});
 window.__TAURI__.event.listen('settings-changed', draw);
 draw();

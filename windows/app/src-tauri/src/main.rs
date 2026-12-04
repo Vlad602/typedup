@@ -152,6 +152,7 @@ fn main() {
             import::transcribe_a_file,
             diagnostics::save_diagnostics,
             diagnostics::open_log_folder,
+            settings::mcp_setup_command,
             microphone::microphones,
             microphone::set_microphone,
             microphone::test_microphone,

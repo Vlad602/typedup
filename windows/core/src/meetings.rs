@@ -338,9 +338,25 @@ pub fn run(ask: &Ask, version: &str, meetings: &dyn Fn() -> Vec<Meeting>, local:
     }
 }
 
+/// What "Copy Setup Command" (Settings → Help) puts on the clipboard: Claude Code's command that adds
+/// this program as a local MCP server. The path in double quotes: spaces survive ("Typed Up"), and
+/// PowerShell and cmd both take it; a Windows path cannot hold a quote. The Mac: `MeetingsSetup`.
+// shortcut: a `$` or a backtick in the path is read by PowerShell, a `%` by cmd, and no quoting suits both; the README's JSON is the way then.
+pub fn setup_command(exe: &Path) -> String {
+    format!("claude mcp add --scope user typedup -- \"{}\" --mcp", exe.display())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn setup_command_quotes_the_path() {
+        assert_eq!(
+            setup_command(Path::new(r"C:\Users\me\AppData\Local\Typed Up\typedup.exe")),
+            r#"claude mcp add --scope user typedup -- "C:\Users\me\AppData\Local\Typed Up\typedup.exe" --mcp"#
+        );
+    }
 
     /// The smallest file `mp4::seconds` takes: a movie header saying `seconds` (timescale 1).
     fn m4a(seconds: u32) -> Vec<u8> {

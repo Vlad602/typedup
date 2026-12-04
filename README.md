@@ -201,7 +201,8 @@ Help → **Save…**: искать файлы самому не нужно.
 Программа: на Маке `/Applications/Typed Up.app/Contents/MacOS/TypedUp`, на Windows
 `%LOCALAPPDATA%\Typed Up\typedup.exe`.
 
-**Claude Code:**
+**Claude Code:** готовую команду с путём вашей копии программы даёт Settings → Help → **Copy Setup
+Command**: вставьте её в терминал. Вручную:
 
 ```bash
 claude mcp add --scope user typedup -- "/Applications/Typed Up.app/Contents/MacOS/TypedUp" --mcp     # Mac
