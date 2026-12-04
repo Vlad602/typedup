@@ -97,21 +97,26 @@ const copyButton = (row) => {
 };
 // "Export…": the transcript as Markdown, SRT or VTT. The format is picked in Windows' save dialog
 // (src/recordings.rs). A failure stays on the button with its reason, until the next click.
+// What it last said is kept by recording, not on the button: the dialog's closing brings the window
+// back, and the list is then drawn again with new buttons.
+const exportSaid = new Map();
+const exportSay = (path, said) => {
+    if (said) exportSaid.set(path, said); else exportSaid.delete(path);
+    refresh();
+};
 const exportButton = (row) => {
-    const show = (svg, title, failed = false) => {
-        Object.assign(b, { innerHTML: svg, title, ariaLabel: title });
-        b.classList.toggle('badge-failed', failed);
-    };
-    const b = button('badge', 'Export…', icons.export, async () => {
+    const said = exportSaid.get(row.path);
+    return button(`badge${said?.failed ? ' badge-failed' : ''}`, said?.title ?? 'Export…', said?.svg ?? icons.export, async () => {
+        exportSaid.delete(row.path);
         try {
-            if (!await invoke('export_transcript', { path: row.path, heading: meta(row) })) return show(icons.export, 'Export…');
-            show(icons.copied, 'Exported');
-            setTimeout(() => show(icons.export, 'Export…'), 1500);
+            if (!await invoke('export_transcript', { path: row.path, heading: meta(row) })) return exportSay(row.path, null);
+            const done = { svg: icons.copied, title: 'Exported' };
+            exportSay(row.path, done);
+            setTimeout(() => exportSaid.get(row.path) === done && exportSay(row.path, null), 1500);
         } catch (error) {
-            show(icons.failed, `Couldn’t export. ${error}`, true);
+            exportSay(row.path, { svg: icons.failed, title: `Couldn’t export. ${error}`, failed: true });
         }
     });
-    return b;
 };
 
 // "Nov 27, 2026, 09:00 · 12 min 05 s", and how far its transcription is while it runs.
@@ -143,10 +148,16 @@ const list = async () => {
         const info = element('span', { className: 'recording-meta', textContent: meta(row) });
         text.append(element('span', { className: 'recording-name', textContent: row.name, title: row.name }), info);
         if (row.transcript === 'running') running = { row, info };
-        line.append(text, ...(row.transcript === 'done' ? [copyButton(row), exportButton(row)] : []), badge(row));
+        const controls = row.transcript === 'done' ? { copy: copyButton(row), export: exportButton(row) } : {};
+        controls.badge = badge(row);
+        for (const [name, control] of Object.entries(controls)) control.dataset.key = `${name} ${row.path}`;
+        line.append(text, ...Object.values(controls));
         groups[groups.length - 1].append(line);
     }
+    // The control that had the keyboard keeps it through the redraw.
+    const focused = document.activeElement?.dataset.key;
     document.getElementById('list').replaceChildren(...groups);
+    if (focused) document.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
 };
 // Two changes close together give one look, and looks go one after another: an older answer never
 // paints over a newer one.

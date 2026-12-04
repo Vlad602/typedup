@@ -77,6 +77,8 @@ fn escape(text: &str) -> String {
 /// starts at its line's time and ends at the next line's, but no sooner than a second later; the
 /// last one stays for five seconds.
 pub fn render(format: Format, name: &str, heading: &str, text: &str) -> String {
+    // A byte-order mark (a transcript saved again by an old Notepad) is not part of the first name.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let lines = text.split('\n').map(|line| line.strip_suffix('\r').unwrap_or(line)).filter(|line| !line.is_empty());
     let mut blocks: Vec<String> = Vec::new();
     if format == Format::Markdown {
@@ -109,6 +111,14 @@ pub fn render(format: Format, name: &str, heading: &str, text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_byte_order_mark_is_not_part_of_the_first_name() {
+        for (_, extension) in FORMATS {
+            let with = render(Format::of(extension), "n", "h", "\u{feff}Me [00:02]: Hello.");
+            assert_eq!(with, render(Format::of(extension), "n", "h", "Me [00:02]: Hello."), "{extension}");
+        }
+    }
 
     /// The cases and what each must give are files, read by the Mac's `export-test` too.
     #[test]

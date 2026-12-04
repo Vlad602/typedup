@@ -128,11 +128,21 @@ pub async fn export_transcript(app: AppHandle, path: String, heading: String) ->
         .map_err(|_| "the save dialog failed")?;
     let Some(file) = picked else { return Ok(None) };
     let format = Format::of(&file.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default());
-    // Whole or not at all, as the transcript itself is saved.
+    // Whole or not at all, as the transcript itself is saved: written beside it under a name of our
+    // own, which `create_new` refuses to take from a file that is already there.
     let mut part = file.clone().into_os_string();
-    part.push(".part");
-    std::fs::write(&part, render(format, &name, &heading, &text)).and_then(|_| std::fs::rename(&part, &file)).map_err(|e| {
-        let _ = std::fs::remove_file(&part);
+    part.push(format!(".{}.typedup-part", std::process::id()));
+    let saved = (|| -> std::io::Result<()> {
+        use std::io::Write;
+        let mut to = std::fs::OpenOptions::new().write(true).create_new(true).open(&part)?;
+        // Ours from here on: taken away again if the rest fails.
+        let written = to.write_all(render(format, &name, &heading, &text).as_bytes());
+        drop(to);
+        written.and_then(|_| std::fs::rename(&part, &file)).inspect_err(|_| {
+            let _ = std::fs::remove_file(&part);
+        })
+    })();
+    saved.map_err(|e| {
         log::error!("[export] not saved: {e}");
         e.to_string()
     })?;

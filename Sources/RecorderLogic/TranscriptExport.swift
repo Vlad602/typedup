@@ -42,7 +42,9 @@ public enum TranscriptExport {
     /// starts at its line's time and ends at the next line's, but no sooner than a second later; the
     /// last one stays for five seconds.
     public static func render(_ format: Format, name: String, heading: String, text: String) -> String {
-        let lines: [[UInt8]] = text.utf8.split(separator: 0x0A)
+        // A byte-order mark (a transcript saved again by an old Notepad) is not part of the first name.
+        let bytes = text.utf8.starts(with: [0xEF, 0xBB, 0xBF]) ? text.utf8.dropFirst(3) : text.utf8[...]
+        let lines: [[UInt8]] = bytes.split(separator: 0x0A)
             .map { $0.last == 0x0D ? Array($0.dropLast()) : Array($0) }
             .filter { !$0.isEmpty }
         var blocks: [String] = []

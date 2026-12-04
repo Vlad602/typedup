@@ -44,6 +44,13 @@ check(TranscriptExport.render(.srt, name: "", heading: "", text: crlf)
         == TranscriptExport.render(.srt, name: "", heading: "", text: crlf.replacingOccurrences(of: "\r", with: "")),
       "\\r\\n and \\n give the same subtitles")
 
+// A byte-order mark at the start is not part of the first speaker's name.
+for format in TranscriptExport.Format.allCases {
+    check(TranscriptExport.render(format, name: "n", heading: "h", text: "\u{FEFF}Me [00:02]: Hello.")
+            == TranscriptExport.render(format, name: "n", heading: "h", text: "Me [00:02]: Hello."),
+          "a byte-order mark, .\(format.fileExtension)")
+}
+
 // Only a time makes a speaker's line: everything else gives no cue.
 for line in ["Me [1:2]: no", "Me [00:61]: no", "Me [00:02]:no", "Me [00:02]: ", " [00:02]: no", "Me [00:02] no", "Me [0:00:02:01]: no"] {
     check(TranscriptExport.render(.srt, name: "", heading: "", text: line) == "", "not a speaker's line: \(line)")
