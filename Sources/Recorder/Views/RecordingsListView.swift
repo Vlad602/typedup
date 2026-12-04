@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import RecorderTranscription
+import RecorderLogic
 
 struct RecordingsListView: View {
     @Environment(AppState.self) private var app
@@ -358,6 +359,15 @@ private struct RecordingRow: View {
             app.copyTranscript(recording, heading: "\(recording.name)\n\(Self.dateString(recording.startedAt)) · \(Self.durationString(recording.duration))")
         } label: { Label("Copy text", systemImage: "doc.on.doc") }
             .disabled(!transcriptReady)
+        // A submenu, as "Export" is in Mac apps: the save panel then needs no format menu of its own.
+        Menu {
+            ForEach(TranscriptExport.Format.allCases, id: \.self) { format in
+                Button(Self.exportTitle(format)) {
+                    app.exportTranscript(recording, heading: "\(Self.dateString(recording.startedAt)) · \(Self.durationString(recording.duration))", as: format)
+                }
+            }
+        } label: { Label("Export", systemImage: "square.and.arrow.up") }
+            .disabled(!transcriptReady)
         if app.transcriptStatus(for: recording) == .none {
             Button { app.transcribe(recording) } label: { Label("Transcribe", systemImage: "plus.bubble") }
         }
@@ -420,6 +430,15 @@ private struct RecordingRow: View {
 
     static func dateString(_ date: Date) -> String {
         dateFormatter.string(from: date)
+    }
+
+    /// The formats of "Export", named as Windows' save dialog names them.
+    static func exportTitle(_ format: TranscriptExport.Format) -> String {
+        switch format {
+        case .markdown: "Markdown…"
+        case .srt: "SubRip subtitles…"
+        case .vtt: "WebVTT subtitles…"
+        }
     }
 
     static func durationString(_ duration: TimeInterval) -> String {

@@ -165,6 +165,9 @@ Sources/Recorder/
 Sources/RecorderLogic/
   CallDebouncer.swift              чистый автомат детекта: started / quiet / resumed / ended по опросам с
                                    часами; stopGrace 30 c; другой источник при тишине → ended + started
+  TranscriptExport.swift           «Export…»: расшифровка в Markdown, SRT или VTT — чистая функция от имени записи,
+                                   строки под именем и текста .txt; те же байты, что у Windows (core/src/export.rs),
+                                   образцы общие — Fixtures/export (export-test)
   StoppedCall.swift                запись звонка остановлена вручную — помнится через перезапуск
   OldRecordings.swift              «Delete old recordings»: какие записи старше 7/14/30/90 дней (чистая функция, cleanup-test)
                                    приложения: программа звонка + когда его видели в последний раз, в
@@ -207,6 +210,11 @@ Sources/cleanup-test/main.swift  проверки OldRecordings: граница 
 Sources/import-test/main.swift   проверки FileImport («Transcribe a file…») на своих файлах во временной папке;
                                  аргумент — трёхдорожечная запись (windows/tools/test-call/test-call.m4a), дальше
                                  можно дать свои файлы и увидеть, что из них выйдет
+Sources/export-test/main.swift   проверки TranscriptExport по образцам Fixtures/export (swift run export-test)
+Fixtures/export/                 образцы «Export…»: <случай>.txt (расшифровка) и что из неё должно выйти — .md, .srt, .vtt.
+                                 Их читают обе проверки (export-test и cargo test -p typedup-core); сверка побайтная,
+                                 поэтому .gitattributes не даёт Windows менять в них концы строк. Новый случай —
+                                 четыре файла и его имя в обоих списках
 Sources/RecorderTranscription/     таргет расшифровки (общий для приложения и transcript-test)
   Transcriber.swift                public actor: WhisperKit (ASR) + FluidAudio DiarizerManager. 3 дорожки →
                                    по сторонам (transcribeBySide), иначе декод→ASR→диаризация→склейка по
@@ -359,6 +367,8 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
     src/debounce.rs                  «затих ≠ кончился» (= CallDebouncer, все случаи call-debounce-test)
     src/cleanup.rs                   «Delete old recordings»: какие записи старше возраста (= OldRecordings),
                                      только с именем приложения (old_recordings → folders::app_named)
+    src/export.rs                    «Export…»: расшифровка в Markdown, SRT или VTT (= TranscriptExport, те же
+                                     байты; образцы — Fixtures/export), формат — по расширению выбранного файла
     src/sources.rs                   реестр источников (id и порядок Мака, имена exe), семья — по цепочке
                                      родителей, звонок = вход И выход у семьи
     src/transcript.rs                «кто что сказал» и текст .txt (= TranscriptCombiner, формат слово в слово)
@@ -441,7 +451,10 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      есть список (без recordings.json; recorder::folders — что в ходу, по
                                      умолчанию, выбранная и прежние), новые сверху, длина, статус .txt,
                                      строка модели; открыть .txt / папку (что в ходу) — ShellExecuteW;
-                                     пути из окна принимаются только .m4a прямо в одной из этих папок
+                                     пути из окна принимаются только .m4a прямо в одной из этих папок;
+                                     «Export…» (export_transcript): окно сохранения Windows со списком
+                                     «Save as type» (diagnostics::pick_file), текст — core::export, файл
+                                     пишется целиком (.part → переименование)
     src/import.rs                    «Transcribe a file…» (features §29): окно выбора файлов (IFileOpenDialog),
                                      файлы с него и брошенные на главное окно (main.rs, WindowEvent::DragDrop)
                                      по одному в своём потоке: первый звук файла → одна дорожка AAC 48 кГц

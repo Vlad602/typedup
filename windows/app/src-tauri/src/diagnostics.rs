@@ -25,7 +25,7 @@ pub const LOG_NAME: &str = "typedup";
 pub async fn save_diagnostics(app: AppHandle) -> Result<Option<String>, String> {
     let owner = app.get_webview_window("settings").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize);
     let name = format!("Typed Up diagnostics {}.txt", local_time(false));
-    let picked = std::thread::spawn(move || pick_file(owner, &name)).join().map_err(|_| "the save dialog failed")?;
+    let picked = std::thread::spawn(move || pick_file(owner, "Save Diagnostics", &name, "txt", &[])).join().map_err(|_| "the save dialog failed")?;
     let Some(path) = picked else { return Ok(None) };
     let gathered = app.clone();
     // A thread of its own: the audio devices are listed through COM.
@@ -231,9 +231,11 @@ fn local_time(with_clock: bool) -> String {
     if with_clock { format!("{date} {:02}:{:02}", t.wHour, t.wMinute) } else { date }
 }
 
-/// Windows' own save dialog on the Desktop with the name filled in; none when cancelled.
-fn pick_file(owner: Option<isize>, name: &str) -> Option<PathBuf> {
-    use windows::core::{w, PCWSTR};
+/// Windows' own save dialog on the Desktop with the name filled in; none when cancelled. `types`: its
+/// "Save as type" list, a name and a file extension each ("Export…", `recordings.rs`); the extension
+/// in the name follows the type picked.
+pub fn pick_file(owner: Option<isize>, title: &str, name: &str, extension: &str, types: &[(&str, &str)]) -> Option<PathBuf> {
+    use windows::core::PCWSTR;
     use windows::Win32::Foundation::HWND;
     use windows::Win32::System::Com::{
         CoCreateInstance, CoInitializeEx, CoTaskMemFree, IBindCtx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
@@ -243,12 +245,20 @@ fn pick_file(owner: Option<isize>, name: &str) -> Option<PathBuf> {
         FOLDERID_Desktop, FileSaveDialog, IFileSaveDialog, IShellItem, SHCreateItemFromParsingName, SHGetKnownFolderPath,
         FOS_FORCEFILESYSTEM, KF_FLAG_DEFAULT, SIGDN_FILESYSPATH,
     };
+    use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+    // The list's texts live until the dialog is closed.
+    let texts: Vec<(Vec<u16>, Vec<u16>)> = types.iter().map(|(name, extension)| (wide(name), wide(&format!("*.{extension}")))).collect();
+    let list: Vec<COMDLG_FILTERSPEC> =
+        texts.iter().map(|(name, spec)| COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: PCWSTR(spec.as_ptr()) }).collect();
     unsafe {
         CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).ok().ok()?;
         let dialog: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?;
         dialog.SetOptions(dialog.GetOptions().ok()? | FOS_FORCEFILESYSTEM).ok()?;
-        let _ = dialog.SetTitle(w!("Save Diagnostics"));
-        let _ = dialog.SetDefaultExtension(w!("txt"));
+        let _ = dialog.SetTitle(PCWSTR(wide(title).as_ptr()));
+        if !list.is_empty() {
+            let _ = dialog.SetFileTypes(&list);
+        }
+        let _ = dialog.SetDefaultExtension(PCWSTR(wide(extension).as_ptr()));
         let _ = dialog.SetFileName(PCWSTR(wide(name).as_ptr()));
         if let Ok(desktop) = SHGetKnownFolderPath(&FOLDERID_Desktop, KF_FLAG_DEFAULT, None) {
             if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(PCWSTR(desktop.0), None::<&IBindCtx>) {
