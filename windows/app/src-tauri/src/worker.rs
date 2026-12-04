@@ -23,6 +23,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
+use typedup_core::repeats::drop_repeats;
 use typedup_core::sides::{first_is_mix, is_hallucination, owner_label, probe_windows, settled, vote, Levels, Side};
 use typedup_core::transcript::{interleave, render, side_lines, Word};
 use whisper_rs::{DtwMode, DtwModelPreset, DtwParameters, FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
@@ -416,6 +417,12 @@ fn transcribe_file(model: &Path, audio: &Path, prompt: &str, cpu: bool, built_in
             room_language = used;
         }
         side.samples = Vec::new(); // ~230 MB an hour, no longer needed
+        // A word Whisper repeats over noise ("и и и и и и"): the first stays.
+        let recognized = words.len();
+        let words = drop_repeats(words);
+        if words.len() < recognized {
+            eprintln!("{name}: {} repeated word(s) dropped", recognized - words.len());
+        }
         let speakers = vec![format!("{name}:1"); words.len()];
         lines.extend(side_lines(&words, &speakers, LINE_GAP));
     }

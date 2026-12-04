@@ -11,6 +11,7 @@ pub mod graphics;
 pub mod level;
 pub mod mp4;
 pub mod progress;
+pub mod repeats;
 pub mod sides;
 pub mod sources;
 pub mod stopped;
