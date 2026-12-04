@@ -4,6 +4,8 @@ import AppKit
 import ScreenCaptureKit
 import RecorderTranscription
 import RecorderLogic
+import RecorderAudio
+import UniformTypeIdentifiers
 
 /// Whether the current recording is capturing the screen. Once it leaves `.off`
 /// (first enable), the video file spans the rest of the recording: `.capturing`
@@ -821,6 +823,78 @@ final class AppState {
             saveList(recordings)
         }
         retryTranscript(recording)
+    }
+
+    // MARK: - Transcribe a file
+
+    /// The line under "Recent recordings" about files being imported: "Importing a file…" while it
+    /// goes, then what could not be read (`importRefused`; that goes by itself after a while).
+    private(set) var importNote: String?
+    private(set) var importRefused = false
+    /// Imports go one after another: the next file's name is looked for once this one is in the list.
+    private var importing: Task<Void, Never>?
+
+    /// The button by "Recent recordings": the open panel for audio and video.
+    func chooseFilesToTranscribe() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.audio, .movie]
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.prompt = "Transcribe"
+        guard panel.runModal() == .OK else { return }
+        importFiles(panel.urls)
+    }
+
+    /// Files picked or dropped on the window: the sound of each becomes a recording in the default
+    /// folder, named after the file and dated now, and is queued for transcription, "Transcribe
+    /// automatically" on or off (the person asked for this one). The file itself is left as it is.
+    func importFiles(_ files: [URL]) {
+        guard !files.isEmpty else { return }
+        let before = importing
+        importing = Task {
+            await before?.value
+            importNote = files.count == 1 ? "Importing a file…" : "Importing \(files.count) files…"
+            importRefused = false
+            var refused = 0
+            for file in files {
+                let name = store.makeName(forImported: file, existingNames: recordings.map(\.name))
+                let fileName = name + ".m4a"
+                do {
+                    let seconds = try await FileImport.audio(of: file, to: store.url(forFileName: fileName))
+                    // "Transcribe" as good as clicked: a quit before its turn queues it at the next launch.
+                    let recording = Recording(name: name, fileName: fileName, startedAt: Date(),
+                                              duration: seconds, transcribeWhenAsked: false)
+                    var updated = recordings
+                    updated.insert(recording, at: 0)
+                    recordings = updated
+                    saveList(updated)
+                    retryTranscript(recording)
+                    Log.store.notice("a file imported: id=\(recording.id.uuidString, privacy: .public), \(Int(seconds))s, queued for transcription")
+                } catch {
+                    refused += 1
+                    Log.store.error("a file could not be imported: \(error.logCode, privacy: .public) \(String(describing: error), privacy: .private)")
+                }
+            }
+            importNote = Self.importRefusedText(refused, of: files.count)
+            importRefused = importNote != nil
+            // (A task of its own: the next import does not wait for the line to go.)
+            if let said = importNote {
+                Task {
+                    try? await Task.sleep(for: .seconds(10))
+                    if importNote == said { importNote = nil }
+                }
+            }
+        }
+    }
+
+    /// What the window says of the files that could not be read; nil when all could.
+    static func importRefusedText(_ refused: Int, of count: Int) -> String? {
+        let needs = "\(AppInfo.name) needs audio or video with sound in it."
+        switch refused {
+        case 0: return nil
+        case 1 where count == 1: return "That file could not be read. \(needs)"
+        default: return "\(refused) of \(count) files could not be read. \(needs)"
+        }
     }
 
     // MARK: - Setup: permissions and speech models

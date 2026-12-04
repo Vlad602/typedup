@@ -44,12 +44,27 @@ struct RecordingsListView: View {
                     .font(.headline)
                 Spacer()
                 Button {
+                    app.chooseFilesToTranscribe()
+                } label: {
+                    Image(systemName: "doc.badge.plus")
+                }
+                .buttonStyle(.borderless)
+                .help("Transcribe a file…")
+                .accessibilityLabel("Transcribe a file…")
+                Button {
                     app.openRecordingsFolder()
                 } label: {
                     Image(systemName: "folder")
                 }
                 .buttonStyle(.borderless)
                 .help("Open recordings folder")
+            }
+
+            if let note = app.importNote {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(app.importRefused ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if app.recordings.isEmpty {

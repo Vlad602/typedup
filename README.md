@@ -54,6 +54,9 @@
 - **Локальная транскрипция + распознавание спикеров:** каждая запись автоматически расшифровывается
   в текст **на устройстве** (никаких внешних AI-сервисов), с разбивкой по говорящим
   (`Speaker 1 [00:12]: …`). Идёт в фоне; старые записи дорасшифровываются при следующем запуске.
+  **Свой файл:** кнопка «Transcribe a file…» у «Recent recordings» или перетаскивание аудио / видео на
+  окно — звук файла становится записью в списке и расшифровывается (m4a, mp3, wav, mp4, mov и другое,
+  что читает система; не mkv, webm, ogg). Исходный файл не меняется.
   ПКМ по записи → **«Show transcription»** открывает `.txt` в Finder. Бейдж в строке показывает
   статус (в очереди / идёт / готово / ошибка). Settings → **Transcripts → Transcribe automatically**
   выключен — запись ждёт кнопки **Transcribe** в своей строке (меньше нагрузки на процессор). Там же
@@ -227,6 +230,7 @@ Sources/RecorderLogic/   — CallDebouncer: когда звонок началс
                            MemoryUse: сколько памяти держит приложение и хватает ли её у Мака на имена
 Sources/call-debounce-test/ — проверки CallDebouncer и StoppedCall (не входит в .app)
 Sources/rename-test/     — проверки переноса со старого имени (не входит в .app)
+Sources/import-test/     — проверки импорта своего файла, FileImport (не входит в .app)
 Sources/RecorderTranscription/ — расшифровка: Transcriber (WhisperKit+FluidAudio), CallSides (стороны
                            звонка по дорожкам), TranscriptCombiner (склейка по спикерам), SpeakerNames
                            + NameModel (имена вместо Speaker N), ModelSetup и NameModelSetup (модели на
@@ -253,7 +257,8 @@ Microsoft: «Windows protected your PC» → More info → Run anyway). Сама
 Telegram, Discord, Webex, браузеры), расшифровывает по сторонам и кладёт `.m4a` и `.txt` в папку записей
 (по умолчанию `%LOCALAPPDATA%\app.typedup.windows\Recordings`, своя — в Settings → Recordings).
 Микрофон для своего голоса — Settings → Recording (по умолчанию системный; «Test» показывает уровень).
-Обновляется сама. Модель речи (574 МБ) качается при первом запуске. Выпуск — `Scripts/release-windows.sh`.
+Свой файл — кнопка «Transcribe a file…» или перетаскивание на окно, как на Маке (реплики такого файла —
+«Speaker 1»). Обновляется сама. Модель речи (574 МБ) качается при первом запуске. Выпуск — `Scripts/release-windows.sh`.
 Что-то не так — Settings → Help → Diagnostics → **Save…**: один .txt (сводка и журнал, без звука, расшифровок
 и имён записей) на Рабочий стол, его и прислать.
 

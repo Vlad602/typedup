@@ -204,6 +204,9 @@ Sources/update-test/main.swift     проверки обновлений без 
                                    UpdateBundle на настоящем пробном выпуске (чужая подпись, порча)
 Sources/call-debounce-test/main.swift  проверки CallDebouncer на тестовых часах и StoppedCall (swift run -c release call-debounce-test)
 Sources/cleanup-test/main.swift  проверки OldRecordings: граница возраста, исключения (swift run cleanup-test)
+Sources/import-test/main.swift   проверки FileImport («Transcribe a file…») на своих файлах во временной папке;
+                                 аргумент — трёхдорожечная запись (windows/tools/test-call/test-call.m4a), дальше
+                                 можно дать свои файлы и увидеть, что из них выйдет
 Sources/RecorderTranscription/     таргет расшифровки (общий для приложения и transcript-test)
   Transcriber.swift                public actor: WhisperKit (ASR) + FluidAudio DiarizerManager. 3 дорожки →
                                    по сторонам (transcribeBySide), иначе декод→ASR→диаризация→склейка по
@@ -246,6 +249,9 @@ Sources/CLlama/                    C-обёртка llama.cpp (include/recorder_
 Sources/RecorderAudio/
   TrackReader.swift                чтение дорожек записи через AVFoundation (streamPair — две в ногу) +
                                    StreamResampler (48→16 кГц для диаризации/ASR сторон)
+  FileImport.swift                 «Transcribe a file…» (features §29): звук своего аудио или видео → .m4a с
+                                   одной дорожкой (AVAssetExportSession, только звук), во временной папке
+                                   системы, на место целым; запись в список делает AppState.importFiles
   CallMixer.swift                  микс звонка: микрофон через WebRTC AEC3 + шумодав (образец — системный
                                    звук) → в микс только очищенный; кадры по 10 мс; задержка обработки
                                    (708 отсчётов) компенсируется — все 3 дорожки на одной шкале; гейны
@@ -436,6 +442,11 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      умолчанию, выбранная и прежние), новые сверху, длина, статус .txt,
                                      строка модели; открыть .txt / папку (что в ходу) — ShellExecuteW;
                                      пути из окна принимаются только .m4a прямо в одной из этих папок
+    src/import.rs                    «Transcribe a file…» (features §29): окно выбора файлов (IFileOpenDialog),
+                                     файлы с него и брошенные на главное окно (main.rs, WindowEvent::DragDrop)
+                                     по одному в своём потоке: первый звук файла → одна дорожка AAC 48 кГц
+                                     моно в папку в ходу (….m4a.part → ….m4a), затем transcription::ask;
+                                     строка окна — событие import-changed; в логе имён нет
     src/worker.rs                    процесс расшифровки (= TranscriptionWorker, та же программа с
                                      --transcribe-worker): дорожки 2 и 3 через Media Foundation, Whisper на
                                      каждую сторону; у приложения — в Job Object (уходит с ним); приоритет
@@ -510,6 +521,8 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
   tools/fake-call/                 «поддельный звонок» для стенда: держит микрофон и динамики открытыми N
                                    секунд; копией slack.exe — «Slack в звонке» для детекта
   tools/test-call/                 выдуманный звонок в формате записи (make.sh на Маке: голоса macOS, ffmpeg)
+                                   и one-track.m4a — 7 с его дорожки звонка одной дорожкой, как свой файл
+                                   после импорта (CI: одна сторона, «Speaker 1»);
                                    для проверки расшифровки в CI; положить в Recordings — расшифруется сам
   vm/                              стенд на этом Маке: make-vm.sh (UTM, Windows 11 Arm64, без вопросов),
                                    vm.sh (ssh, sync, put/get, screen, click, type), install-tools.ps1
@@ -844,6 +857,13 @@ Scripts/release-windows.sh         выпуск для Windows: установщ
     macOS, `contentMargins` их удваивает. Правил вёрстку — снимки (`--self-test-snapshots`; главное окно и
     окно знакомства — `--self-test-site-shots`), Windows — headless Chrome с заглушкой `window.__TAURI__`
     вне `windows/app/ui` (как в решении).
+
+**Свой файл — запись с одной дорожкой** (features §29). Мак расшифровывает такую старым путём (голоса
+на одной дорожке, `Transcriber.transcribe` при числе дорожек меньше трёх); Windows — одной стороной
+`file` (`worker::read_sides`), реплики «Speaker 1». Число дорожек и есть признак: импорт обязан
+выдавать ровно одну (Мак — `import-test` сверяет это на трёхдорожечном файле), иначе запись пойдёт
+«по сторонам» и первый голос станет «Me». В папку записей по умолчанию на Маке нельзя писать
+недописанный `.m4a`: при запуске он подбирается как осиротевшая запись (`recoverOrphans`).
 
 ## Где что лежит (быстрый поиск)
 

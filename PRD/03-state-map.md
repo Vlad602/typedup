@@ -172,7 +172,7 @@ UI на английском (см. решение #24). Значения `statu
 
 | Переход | Триггер | Что происходит |
 |---|---|---|
-| none → queued | конец записи (`stopRecording`), backfill в `init` — оба только при `autoTranscribe` и не для записи с `transcribeWhenAsked`; кнопка **Transcribe** в строке / «⋯» | id ставится в очередь, бейдж «часы» |
+| none → queued | конец записи (`stopRecording`), backfill в `init` — оба только при `autoTranscribe` и не для записи с `transcribeWhenAsked`; кнопка **Transcribe** в строке / «⋯»; импорт своего файла («Transcribe a file…», features §29) — всегда, выключатель не смотрится | id ставится в очередь, бейдж «часы» |
 | (конец записи) → none | `autoTranscribe` выключен | запись помечается `transcribeWhenAsked`, в строке кнопка **Transcribe** (`plus.bubble`); после перезапуска остаётся `none` и при включённом выключателе |
 | queued → running | очередь дошла до задачи **и подготовка моделей закончилась** (`ModelSetup.run()`, §9) | декод 16 кГц → WhisperKit (ASR) + FluidAudio (диаризация), спиннер. Пока модели качаются, задача остаётся `queued` («Waiting for speech recognition to be ready») |
 | running → done | `.txt` записан | пишется `Transcripts/<basename>.txt`, `recording.transcribedAt = now` (persist), бейдж 💬 |
