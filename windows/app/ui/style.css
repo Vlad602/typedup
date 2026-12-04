@@ -305,6 +305,12 @@ main {
     margin: calc((var(--line-name) - var(--icon-column)) / 2) 0;
 }
 
+/* The buttons at the header's end: "Transcribe a file…", then the folder. */
+.header-actions {
+    display: flex;
+    gap: var(--space-1);
+}
+
 .empty-state {
     display: flex;
     flex-direction: column;

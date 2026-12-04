@@ -61,6 +61,12 @@ pub fn recording_name(year: u16, month: u16, day: u16, hour: u16, minute: u16, c
     if copy < 2 { base } else { format!("{base} ({copy})") }
 }
 
+/// The name an imported file's recording gets, without ".m4a" ("Transcribe a file…"): the file's own;
+/// one that is `taken`, " (2)", " (3)"… as a new recording's is.
+pub fn import_name(stem: &str, taken: impl Fn(&str) -> bool) -> String {
+    (1u32..).map(|copy| if copy < 2 { stem.to_string() } else { format!("{stem} ({copy})") }).find(|name| !taken(name)).unwrap()
+}
+
 /// A file named by `recording_name`, with ".m4a": a recording the app made itself. "Delete old
 /// recordings" touches no other file, whatever else lies in a folder the person chose.
 pub fn app_named(path: &Path) -> bool {
@@ -158,5 +164,14 @@ mod tests {
         assert!(!holds(&folders, Path::new("/old/inside/a.m4a")));
         assert!(!holds(&folders, Path::new("/elsewhere/a.m4a")));
         assert!(!holds(&folders, Path::new("/old/../elsewhere/a.m4a")));
+    }
+
+    #[test]
+    fn an_imported_file_keeps_its_name_or_gets_the_next_free_one() {
+        assert_eq!(import_name("Client call", |_| false), "Client call");
+        let taken = ["Client call", "Client call (2)"];
+        assert_eq!(import_name("Client call", |name| taken.contains(&name)), "Client call (3)");
+        // Never a recording of the app's own by its name: "Delete old recordings" leaves it alone.
+        assert!(!app_named(Path::new("/r/Client call.m4a")));
     }
 }

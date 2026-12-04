@@ -186,6 +186,9 @@ fn set_priority(child: &Child, low: bool) {
 /// duration instead if the bit rate ever varies.
 fn time_limit(audio: &Path) -> Duration {
     let seconds = std::fs::metadata(audio).map_or(3_600, |m| m.len() / 36_000);
+    // A one-track file (`import.rs`) is a third of the size for its length: its length as the file says it.
+    let said = std::fs::File::open(audio).ok().and_then(|mut f| typedup_core::mp4::seconds(&mut f)).unwrap_or(0.0);
+    let seconds = seconds.max(said as u64);
     Duration::from_secs(30 * 60 + 6 * seconds)
 }
 
@@ -328,18 +331,16 @@ fn unthrottle() -> String {
 
 fn transcribe_file(model: &Path, audio: &Path, prompt: &str, cpu: bool, built_in: bool) -> Result<String, String> {
     let started = Instant::now();
-    let [mut room, mut call] = read_sides(audio).map_err(|e| format!("reading the recording: {e}"))?;
-    room.finish();
-    call.finish();
-    eprintln!(
-        "by side: talk room {:.0} s, call {:.0} s; tracks read in {} s",
-        room.talk_seconds(),
-        call.talk_seconds(),
-        started.elapsed().as_secs()
-    );
-    eprintln!("audio: room {:.0} s, call {:.0} s", room.seconds(), call.seconds());
-    if room.threshold.is_none() && call.threshold.is_none() {
-        eprintln!("no speech on either track");
+    let mut sides = read_sides(audio).map_err(|e| format!("reading the recording: {e}"))?;
+    sides.iter_mut().for_each(|(_, side)| side.finish());
+    // "room 12 s, call 30 s"; a file of the person's own: "file 40 s".
+    let each = |seconds: fn(&Side) -> f64| {
+        sides.iter().map(|(name, side)| format!("{name} {:.0} s", seconds(side))).collect::<Vec<_>>().join(", ")
+    };
+    eprintln!("by side: talk {}; tracks read in {} s", each(Side::talk_seconds), started.elapsed().as_secs());
+    eprintln!("audio: {}", each(Side::seconds));
+    if sides.iter().all(|(_, side)| side.threshold.is_none()) {
+        eprintln!("no speech on any track");
         return Ok(String::new());
     }
     whisper_rs::install_logging_hooks(); // whisper.cpp's own chatter stays out of the log
@@ -386,8 +387,9 @@ fn transcribe_file(model: &Path, audio: &Path, prompt: &str, cpu: bool, built_in
     );
     eprintln!("whisper.cpp: {}", whisper_rs::print_system_info().trim());
     // The language first, on the whole track (`speech_only`); then each side loses its long silences.
-    let (mut languages, mut held) = ([None, None], None::<String>);
-    for ((name, side), chosen) in [("room", &mut room), ("call", &mut call)].into_iter().zip(&mut languages) {
+    let (mut languages, mut held) = (vec![None; sides.len()], None::<String>);
+    for ((name, side), chosen) in sides.iter_mut().zip(&mut languages) {
+        let name = *name;
         if side.threshold.is_none() {
             continue;
         }
@@ -399,10 +401,11 @@ fn transcribe_file(model: &Path, audio: &Path, prompt: &str, cpu: bool, built_in
         eprintln!("{name}: Whisper reads {:.0} s of {whole:.0} s (long silences dropped)", side.seconds());
     }
     // The job's percent: each side read weighs its audio's length.
-    let total = [&room, &call].iter().filter(|s| s.threshold.is_some()).map(|s| s.seconds()).sum::<f64>();
+    let total = sides.iter().filter(|(_, s)| s.threshold.is_some()).map(|(_, s)| s.seconds()).sum::<f64>();
     let mut before = 0.0;
     let (mut lines, mut room_language) = (Vec::new(), None);
-    for ((name, side), language) in [("room", &mut room), ("call", &mut call)].into_iter().zip(languages) {
+    for ((name, side), language) in sides.iter_mut().zip(languages) {
+        let name = *name;
         if side.threshold.is_none() {
             eprintln!("{name}: no speech on its track");
             continue;
@@ -416,7 +419,8 @@ fn transcribe_file(model: &Path, audio: &Path, prompt: &str, cpu: bool, built_in
         let speakers = vec![format!("{name}:1"); words.len()];
         lines.extend(side_lines(&words, &speakers, LINE_GAP));
     }
-    // The owner is the room's voice: "Me" in the language they spoke (a name from Settings: W3).
+    // The owner is the room's voice: "Me" in the language they spoke (a name from Settings: W3). A file
+    // of the person's own has no room: its one side is "Speaker 1", never "Me" (nobody's microphone).
     let names = HashMap::from([("room:1".to_string(), owner_label(room_language.as_deref()).to_string())]);
     eprintln!("by side: done in {} s", started.elapsed().as_secs());
     Ok(render(&interleave(&lines), &names))
@@ -561,13 +565,22 @@ fn recognize(
 /// reverse of the file's (2026-11-27, 2026-11-30), and nothing it says ties a stream to a track; files
 /// of 0.1.0–0.1.1 hold the Mac's order on disk, later ones its reverse (`writer.rs`). So the mix is
 /// found by its sound (`first_is_mix`), and the room is the middle stream either way. Each stream is read by a reader of its own.
-fn read_sides(audio: &Path) -> windows::core::Result<[Side; 2]> {
+///
+/// One track: a file of the person's own ("Transcribe a file…", `import.rs`). The whole of it is one
+/// side, "file".
+fn read_sides(audio: &Path) -> windows::core::Result<Vec<(&'static str, Side)>> {
     unsafe {
         CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
         MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET)?;
         let streams = stream_count(audio)?;
+        if streams == 1 {
+            eprintln!("tracks: one, the whole file is one side");
+            let mut whole = Side::new();
+            read_stream(audio, 0, |samples| whole.push(samples))?;
+            return Ok(vec![("file", whole)]);
+        }
         if streams != 3 {
-            return Err(windows::core::Error::new(windows::core::HRESULT(0x8000_4005u32 as i32), &format!("{streams} tracks, not 3")));
+            return Err(windows::core::Error::new(windows::core::HRESULT(0x8000_4005u32 as i32), &format!("{streams} tracks, not 1 or 3")));
         }
         // The outer two are read twice (levels first, then the call's sound) rather than holding a third
         // track at 16 kHz: decoding is seconds an hour, the sound ~230 MB.
@@ -580,7 +593,7 @@ fn read_sides(audio: &Path) -> windows::core::Result<[Side; 2]> {
         eprintln!("tracks: the mix is the reader's stream {}", 2 - call_stream);
         let mut call = Side::new();
         read_stream(audio, call_stream, |samples| call.push(samples))?;
-        Ok([room, call])
+        Ok(vec![("room", room), ("call", call)])
     }
 }
 
@@ -588,7 +601,8 @@ pub(crate) unsafe fn read_stream(audio: &Path, stream: u32, mut f: impl FnMut(&[
     let reader = MFCreateSourceReaderFromURL(&HSTRING::from(audio.as_os_str()), None)?;
     reader.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false)?;
     reader.SetStreamSelection(stream, true)?;
-    // 48 kHz mono, as `writer.rs` writes: anything else is refused here, not read as the wrong sound.
+    // 48 kHz mono, as `writer.rs` writes. Sound of another rate or with more channels (a file being
+    // imported, `import.rs`) is brought to it by Media Foundation's reader itself.
     let float = MFCreateMediaType()?;
     float.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)?;
     float.SetGUID(&MF_MT_SUBTYPE, &MFAudioFormat_Float)?;

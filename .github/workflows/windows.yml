@@ -172,3 +172,20 @@ jobs:
             if (($speakers -join ',') -ne 'Я,Speaker 2,Я,Speaker 2') { throw "speakers in turn: $($speakers -join ', ')" }
             if ($text -notmatch 'квартал' -or $text -notmatch 'Tuesday') { throw 'the words of a side are missing' }
           }
+          # A file of the person's own ("Transcribe a file…", src/import.rs) has one track: the whole of it
+          # is one side, every line "Speaker 1" (never "Я": nobody's microphone). Seven seconds of the call.
+          $out, $log = "$env:RUNNER_TEMP\one-track.txt", "$env:RUNNER_TEMP\one-track.log"
+          $worker = Start-Process $env:CARGO_TARGET_DIR\x86_64-pc-windows-msvc\release\typedup.exe -PassThru -NoNewWindow `
+            -ArgumentList @('--transcribe-worker', '--audio', 'windows\tools\test-call\one-track.m4a', '--out', $out, '--model', $model) `
+            -RedirectStandardError $log
+          $done = $worker.WaitForExit(15 * 60 * 1000)
+          if (-not $done) { $worker.Kill(); $worker.WaitForExit() }
+          Get-Content $log -Encoding UTF8
+          if (-not $done) { throw 'the one-track transcription took longer than 15 min' }
+          if ($worker.ExitCode -ne 0) { throw "the one-track transcription process ended with $($worker.ExitCode)" }
+          if (-not (Select-String -Path $log -Pattern '^tracks: one' -Quiet)) { throw 'the worker did not take the file as one side' }
+          $text = Get-Content $out -Raw -Encoding UTF8
+          $text
+          $speakers = [regex]::Matches($text, '(?m)^(.+?) \[\d\d:\d\d\]: \S') | ForEach-Object { $_.Groups[1].Value }
+          if (-not $speakers -or ($speakers | Where-Object { $_ -ne 'Speaker 1' })) { throw "one track, its speakers: $($speakers -join ', ')" }
+          if ($text -notmatch 'Tuesday') { throw 'the words of the one-track file are missing' }

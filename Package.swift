@@ -102,6 +102,11 @@ let package = Package(
             name: "echo-remix",
             dependencies: ["RecorderAudio"]
         ),
+        // Checks of FileImport ("Transcribe a file…") on files of its own making; runs with Command Line Tools.
+        .executableTarget(
+            name: "import-test",
+            dependencies: ["RecorderAudio"]
+        ),
         .target(
             name: "RecordingDiarization",
             dependencies: [.product(name: "FluidAudio", package: "FluidAudio")]

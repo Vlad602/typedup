@@ -6,6 +6,7 @@ mod audio;
 mod cleanup;
 mod detect;
 mod diagnostics;
+mod import;
 mod microphone;
 mod models;
 mod recorder;
@@ -141,6 +142,7 @@ fn main() {
             recordings::retry_transcript,
             recordings::retry_model,
             recordings::open_recordings_folder,
+            import::transcribe_a_file,
             diagnostics::save_diagnostics,
             diagnostics::open_log_folder,
             microphone::microphones,
@@ -230,6 +232,12 @@ fn main() {
                 if window.label() == "main" {
                     let _ = window.hide();
                     api.prevent_close();
+                }
+            }
+            // Files dropped on the main window: "Transcribe a file…" without the dialog.
+            if let WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                if window.label() == "main" {
+                    import::import(window.app_handle(), paths.clone());
                 }
             }
         })

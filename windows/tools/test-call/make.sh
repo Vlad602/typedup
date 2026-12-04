@@ -23,3 +23,7 @@ anoisesrc=d=30:c=pink:r=48000:a=0.0006:seed=7[n];\
 [room2][call2]amix=inputs=2:normalize=0[mix]" \
     -map '[mix]' -map '[room]' -map '[call]' -c:a aac -b:a 96k -ac 1 -ar 48000 "$here/test-call.m4a"
 echo "$here/test-call.m4a"
+# A file of the person's own, as "Transcribe a file…" makes it: one track, seven seconds of the call's
+# first line ("… the plan for Tuesday?"). The transcription check reads it as one side, "Speaker 1".
+ffmpeg -y -loglevel error -i "$here/test-call.m4a" -map 0:a:2 -ss 5 -t 7 -c:a aac -b:a 96k -ac 1 -ar 48000 "$here/one-track.m4a"
+echo "$here/one-track.m4a"

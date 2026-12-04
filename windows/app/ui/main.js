@@ -177,6 +177,19 @@ document.getElementById('auto-capture').addEventListener('change', (e) =>
     invoke('set_auto_capture', { on: e.target.checked }).catch((error) => console.error(error)).finally(status));
 document.getElementById('open-folder').addEventListener('click', () => invoke('open_recordings_folder'));
 document.getElementById('model-retry').addEventListener('click', () => invoke('retry_model'));
+// "Transcribe a file…": Windows' open dialog. Files dropped on the window go the same way (src/import.rs).
+document.getElementById('transcribe-a-file').addEventListener('click', () =>
+    invoke('transcribe_a_file').catch((error) => console.error(error)));
+// The line about an import: "Importing a file…" while it goes; a file that could not be read is said
+// for a while, then the line goes by itself.
+let importSaid = null;
+listen('import-changed', ({ payload }) => {
+    const line = document.getElementById('import-line');
+    clearTimeout(importSaid);
+    line.textContent = payload.text;
+    line.hidden = !payload.text;
+    if (payload.done && payload.text) importSaid = setTimeout(() => { line.hidden = true; }, 10000);
+});
 // "Today" moves on by itself: a look each time the window comes back.
 window.addEventListener('focus', refresh);
 // Listening first: a change between the two would otherwise be lost.

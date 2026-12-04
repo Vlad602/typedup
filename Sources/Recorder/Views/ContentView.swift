@@ -66,6 +66,11 @@ struct ContentView: View {
         .background(WindowConfigurator())
         .animation(.easeInOut(duration: 0.25), value: app.playback.isVisible)
         .animation(.easeInOut(duration: 0.25), value: app.speechModelShown || app.nameModelShown)
+        // Files dropped anywhere on the window: "Transcribe a file…" without the panel.
+        .dropDestination(for: URL.self) { files, _ in
+            app.importFiles(files.filter(\.isFileURL))
+            return true
+        }
         .sheet(isPresented: $app.screenPickerVisible) {
             ScreenPickerView(
                 onSelect: { app.screenPicked($0) },
