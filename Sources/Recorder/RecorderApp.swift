@@ -14,6 +14,8 @@ enum Launch {
         UpdateHelper.runIfAsked()
         // A transcription process, started by the app for one recording (`TranscriptionWorker`).
         TranscriptionWorker.runIfAsked()
+        // `--mcp` and `--meetings`: the recordings for Claude, Cursor and a terminal (`Meetings`).
+        Meetings.runIfAsked()
         // Dev: what the program does with each answer to macOS's question about system audio.
         SystemAudioTrial.runIfAsked()
         // `--version`: say which build this is, and leave. The release command asks every bundle it

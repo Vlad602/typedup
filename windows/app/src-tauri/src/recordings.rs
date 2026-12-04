@@ -5,10 +5,10 @@
 //! "recordings-changed" event (`transcription.rs`).
 
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
 use tauri::AppHandle;
+use typedup_core::meetings::Meeting;
 
 use crate::models;
 use crate::recorder;
@@ -39,26 +39,12 @@ pub struct Row {
 /// Async: off the window's thread, as it opens every recording.
 #[tauri::command]
 pub async fn recordings(app: AppHandle) -> Listing {
-    let files = recorder::folders(&app).map(|f| typedup_core::folders::recordings(&f)).unwrap_or_default();
     // The files are read before the queue's state is taken: its lock is not held over the disk.
-    // shortcut: the length is read from each file at every look; keep it if folders grow to hundreds.
-    let mut found: Vec<(PathBuf, f64, u64, bool)> = files
-        .into_iter()
-        .filter_map(|path| {
-            let seconds = typedup_core::mp4::seconds(&mut std::fs::File::open(&path).ok()?)?;
-            // No length: still being written (or broken) — not a recording to show.
-            (seconds > 0.0).then_some(())?;
-            let meta = std::fs::metadata(&path).ok()?;
-            let started = meta.created().or_else(|_| meta.modified()).ok()?.duration_since(UNIX_EPOCH).ok()?;
-            let done = path.with_extension("txt").exists();
-            Some((path, seconds, started.as_millis() as u64, done))
-        })
-        .collect();
-    found.sort_by(|a, b| b.2.cmp(&a.2));
+    let found = recorder::folders(&app).map(|f| typedup_core::meetings::scan(&f)).unwrap_or_default();
     transcription::with_state(&app, |state| {
         let rows = found
             .into_iter()
-            .filter_map(|(path, seconds, started, done)| {
+            .map(|Meeting { path, name, started, seconds, transcript: done }| {
                 let transcript = if done {
                     "done"
                 } else if state.running.as_ref() == Some(&path) {
@@ -71,14 +57,7 @@ pub async fn recordings(app: AppHandle) -> Listing {
                     "none"
                 };
                 let progress = if transcript == "running" { state.progress } else { None };
-                Some(Row {
-                    progress,
-                    name: path.file_stem()?.to_string_lossy().into_owned(),
-                    path: path.to_string_lossy().into_owned(),
-                    started,
-                    seconds,
-                    transcript,
-                })
+                Row { progress, name, path: path.to_string_lossy().into_owned(), started, seconds, transcript }
             })
             .collect();
         let model = match state.model {

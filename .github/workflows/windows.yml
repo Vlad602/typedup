@@ -127,6 +127,39 @@ jobs:
           name: typedup-${{ matrix.target }}
           path: ${{ env.CARGO_TARGET_DIR }}/${{ matrix.target }}/release/bundle/nsis/*.exe
           if-no-files-found: error
+      # The built program as a terminal and an MCP client start it (`--meetings`, `--mcp`; src/meetings.rs),
+      # over a folder with the made-up call. It has no console of its own: its text comes through pipes here.
+      - name: Meetings for a terminal and for MCP clients
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $exe = "$env:CARGO_TARGET_DIR\x86_64-pc-windows-msvc\release\typedup.exe"
+          $data = "$env:RUNNER_TEMP\meetings"
+          New-Item -ItemType Directory -Force $data | Out-Null
+          Copy-Item windows\tools\test-call\test-call.m4a "$data\Weekly sync.m4a"
+          Set-Content "$data\Weekly sync.txt" "Me [00:07]: The budget is ready.`n`nSpeaker 2 [00:12]: Send it on Tuesday." -Encoding utf8NoBOM
+          $list = (& $exe --meetings --data $data list | Out-String).Trim()
+          $list
+          if ($LASTEXITCODE -ne 0 -or $list -notmatch '^([0-9a-f]{8}) \| \d{4}-\d\d-\d\d \d\d:\d\d \| 30 s \| Weekly sync \| transcript: yes$') { throw "--meetings list: $LASTEXITCODE" }
+          $text = & $exe --meetings --data $data text $Matches[1] | Out-String
+          if ($LASTEXITCODE -ne 0 -or $text -notmatch '(?m)^Weekly sync\r?$' -or $text -notmatch 'Speaker 2 \[00:12\]: Send it on Tuesday') { throw "--meetings text: $LASTEXITCODE $text" }
+          # The app's own folders, on a machine where it never ran: nothing, and no error.
+          $none = (& $exe --meetings list | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $none -ne 'No meetings.') { throw "--meetings list without recordings: $LASTEXITCODE $none" }
+          $got = @(@(
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}',
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}',
+            '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"search_transcripts","arguments":{"query":"tuesday SEND"}}}',
+            'not json'
+          ) | & $exe --mcp --data $data)
+          $got
+          if ($LASTEXITCODE -ne 0 -or $got.Count -ne 3) { throw "--mcp: ended with $LASTEXITCODE after $($got.Count) answers" }
+          $first, $found, $bad = $got | ForEach-Object { $_ | ConvertFrom-Json }
+          $version = (Get-Content windows\app\src-tauri\tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($first.result.serverInfo.name -ne 'typedup' -or $first.result.serverInfo.version -ne $version -or $first.result.protocolVersion -ne '2025-06-18') { throw '--mcp: initialize' }
+          if ($found.result.isError -or $found.result.content[0].text -notmatch 'Weekly sync\nSpeaker 2 \[00:12\]: Send it on Tuesday\.$') { throw '--mcp: search_transcripts' }
+          if ($bad.error.code -ne -32700) { throw '--mcp: a line that is not JSON' }
       # The build colleagues get (x64) types up a made-up call (windows/tools/test-call): each side its
       # own language, the lines in turn. Its log gives how long each step takes (GitHub gives this repository a 1-core x64 machine).
       - uses: actions/cache@v4

@@ -6,6 +6,7 @@ mod audio;
 mod cleanup;
 mod detect;
 mod diagnostics;
+mod meetings;
 mod microphone;
 mod models;
 mod recorder;
@@ -72,6 +73,10 @@ fn show_main(app: &AppHandle) {
 fn main() {
     // A transcription process (`worker.rs`) does its one job and leaves, before anything of the app.
     if let Some(code) = worker::run_if_asked() {
+        std::process::exit(code);
+    }
+    // `--mcp` and `--meetings`: the recordings for Claude, Cursor and a terminal (`meetings.rs`).
+    if let Some(code) = meetings::run_if_asked() {
         std::process::exit(code);
     }
     tauri::Builder::default()

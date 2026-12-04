@@ -12,13 +12,14 @@ final class RecordingsStore {
     let videoDirectory: URL
     private let manifestURL: URL
 
-    init() {
+    /// `readOnly` (with another `base` or not): for `Meetings`, which only reads and makes no folders.
+    init(base: URL = AppPaths.support, readOnly: Bool = false) {
         let fm = FileManager.default
-        let base = AppPaths.support
         recordingsDirectory = base.appendingPathComponent("Recordings", isDirectory: true)
         transcriptsDirectory = base.appendingPathComponent("Transcripts", isDirectory: true)
         videoDirectory = base.appendingPathComponent("Video", isDirectory: true)
         manifestURL = base.appendingPathComponent("recordings.json")
+        guard !readOnly else { return }
         try? fm.createDirectory(at: recordingsDirectory, withIntermediateDirectories: true)
         try? fm.createDirectory(at: transcriptsDirectory, withIntermediateDirectories: true)
         try? fm.createDirectory(at: videoDirectory, withIntermediateDirectories: true)
