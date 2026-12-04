@@ -366,6 +366,8 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      разбор; % всего — стороны весят по длине своего звука (тесты)
     src/mp4.rs                       длина записи из заголовка .m4a (moov → mvhd), без чтения звука; у
                                      пишущейся ещё нет moov — её нет и в списке
+    src/graphics.rs                  на какой видеокарте идёт расшифровка: отдельная первой, встроенная в
+                                     процессор — только с разрешения из Settings; место в списке ggml
     src/folders.rs                   папки записей (на Windows): каждая один раз (регистр букв и
                                      конечная черта не в счёт), .m4a прямо в них (нет
                                      папки — пропуск), «путь из окна — запись в одной из них»
@@ -450,8 +452,10 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      Где идёт: сборка x64 — с Vulkan (whisper-rs `vulkan`, только
                                      x86_64 в Cargo.toml): первая отдельная видеокарта ggml → `use_gpu` и
                                      `gpu_device`, строка `device: graphics card <имя>`; встроенная в
-                                     процессор только называется (`…, not used`), тогда `device: the
-                                     processor`. Упал воркер после `device: looking for a graphics card`
+                                     процессор — только с «Use built-in graphics» из Settings
+                                     (`--built-in-graphics`, строка `built-in graphics: allowed`; выбор —
+                                     core graphics::pick), иначе только называется (`…, not used`), тогда
+                                     `device: the processor`. Упал воркер после `device: looking for a graphics card`
                                      и не дошёл до `device: the processor` — та же запись сразу снова с
                                      `--cpu` и VK_LOADER_DRIVERS_DISABLE=* (строка `… on the graphics card;
                                      again on the processor`). vulkan-1.dll едет

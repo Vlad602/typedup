@@ -153,7 +153,8 @@ jobs:
           foreach ($prompt in '', 'Typed Up, Qdrant, Kubernetes') {
             $out, $log = "$env:RUNNER_TEMP\test-call.txt", "$env:RUNNER_TEMP\worker.log"
             $list = @('--transcribe-worker', '--audio', 'windows\tools\test-call\test-call.m4a', '--out', $out, '--model', $model)
-            if ($prompt) { $list += '--prompt', "`"$prompt`"" }  # Start-Process does not quote a value with spaces
+            # The second run also as with Settings' "Use built-in graphics": no graphics here, so the processor still.
+            if ($prompt) { $list += '--built-in-graphics', '--prompt', "`"$prompt`"" }  # Start-Process does not quote a value with spaces
             $worker = Start-Process $env:CARGO_TARGET_DIR\x86_64-pc-windows-msvc\release\typedup.exe -PassThru -NoNewWindow `
               -ArgumentList $list -RedirectStandardError $log
             # Its lines come out even when it is too slow (they are what tells where the time goes).
@@ -164,6 +165,7 @@ jobs:
             if ($worker.ExitCode -ne 0) { throw "the transcription process ended with $($worker.ExitCode)" }
             if (-not (Select-String -Path $log -Pattern '^device: the processor' -Quiet)) { throw 'the worker did not say it runs on the processor' }
             if ($prompt -and -not (Select-String -Path $log -Pattern '^vocabulary: 3 words' -Quiet)) { throw 'the worker did not get the vocabulary' }
+            if ($prompt -and -not (Select-String -Path $log -Pattern '^built-in graphics: allowed' -Quiet)) { throw 'the worker did not hear that built-in graphics are allowed' }
             $text = Get-Content $out -Raw -Encoding UTF8
             $text
             $speakers = [regex]::Matches($text, '(?m)^(.+?) \[\d\d:\d\d\]:') | ForEach-Object { $_.Groups[1].Value }

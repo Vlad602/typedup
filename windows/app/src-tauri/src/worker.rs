@@ -55,30 +55,33 @@ const LINE_GAP: f64 = 1.5;
 /// whole job's percent as the worker tells it; `call_on`: a call or a recording is on (the worker then
 /// gives way to it). On a graphics card when there is one; failed there (a driver, its memory), the
 /// same recording again on the processor. `prompt`: the words from Settings for Whisper
-/// (`sides::prompt`), or empty.
+/// (`sides::prompt`), or empty. `built_in`: Settings' "Use built-in graphics".
 pub fn transcribe(
     model: &Path,
     audio: &Path,
     prompt: &str,
+    built_in: bool,
     progress: impl Fn(u8) + Send + Sync + 'static,
     call_on: impl Fn() -> bool,
 ) -> Result<String, String> {
     let progress = Arc::new(progress);
-    match run(model, audio, prompt, false, progress.clone(), &call_on) {
+    match run(model, audio, prompt, false, built_in, progress.clone(), &call_on) {
         Err((error, true)) => {
             log::warn!("[transcribe] {error} on the graphics card; again on the processor");
-            run(model, audio, prompt, true, progress, &call_on).map_err(|(error, _)| error)
+            run(model, audio, prompt, true, false, progress, &call_on).map_err(|(error, _)| error)
         }
         done => done.map_err(|(error, _)| error),
     }
 }
 
-/// One worker process, on the processor alone when `cpu`. An error says whether it was on a graphics card.
+/// One worker process, on the processor alone when `cpu`; otherwise on a graphics card when there is
+/// one, built into the processor too when `built_in`. An error says whether it was on a graphics card.
 fn run(
     model: &Path,
     audio: &Path,
     prompt: &str,
     cpu: bool,
+    built_in: bool,
     progress: Arc<impl Fn(u8) + Send + Sync + 'static>,
     call_on: &impl Fn() -> bool,
 ) -> Result<String, (String, bool)> {
@@ -89,6 +92,7 @@ fn run(
         .arg(ARGUMENT)
         .args([Path::new("--audio"), audio, Path::new("--out"), out.as_path(), Path::new("--model"), model])
         .args(cpu.then_some("--cpu"))
+        .args(built_in.then_some(BUILT_IN))
         .args(if prompt.is_empty() { None } else { Some(["--prompt", prompt]) }.into_iter().flatten())
         // Again on the processor: Vulkan's drivers off as well, in case it was one of them that failed.
         .envs(cpu.then_some(("VK_LOADER_DRIVERS_DISABLE", "*")))
@@ -209,27 +213,34 @@ fn job() -> Option<HANDLE> {
 const VULKAN_LINE: &str = "device: looking for a graphics card";
 const GPU_LINE: &str = "device: graphics card ";
 const CPU_LINE: &str = "device: the processor";
+/// The worker's argument for Settings' "Use built-in graphics".
+const BUILT_IN: &str = "--built-in-graphics";
 
 /// The graphics card to run on: its place among ggml's graphics devices (whisper.cpp's `gpu_device`) and
-/// its name. A separate card only: graphics built into the processor may well be slower than the
-/// processor itself (not measured yet), so it is only named in the log. None without a card, without its
-/// driver, and in a build without Vulkan (Arm64).
-fn graphics_card() -> Option<(i32, String)> {
+/// its name. A separate card; graphics built into the processor only when `allow_built_in` (Settings,
+/// off unless switched on: it may well be slower than the processor itself, and it draws the screen) —
+/// `typedup_core::graphics::pick`. The ones left out are named in the log. None without a card, without
+/// its driver, and in a build without Vulkan (Arm64).
+fn graphics_card(allow_built_in: bool) -> Option<(i32, String)> {
     use whisper_rs::whisper_rs_sys as ggml;
-    let mut index = 0;
+    let mut devices = Vec::new(); // each graphics device: whether it is built into the processor, its name
     for i in 0..unsafe { ggml::ggml_backend_dev_count() } {
         let device = unsafe { ggml::ggml_backend_dev_get(i) };
         let kind = unsafe { ggml::ggml_backend_dev_type(device) };
-        let name = unsafe { std::ffi::CStr::from_ptr(ggml::ggml_backend_dev_description(device)) }.to_string_lossy().into_owned();
-        if kind == ggml::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_GPU {
-            return Some((index, name));
-        }
-        if kind == ggml::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_IGPU {
-            eprintln!("device: {name}, built into the processor, not used");
-            index += 1;
+        let built_in = kind == ggml::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_IGPU;
+        if built_in || kind == ggml::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_GPU {
+            let name = unsafe { std::ffi::CStr::from_ptr(ggml::ggml_backend_dev_description(device)) }.to_string_lossy().into_owned();
+            devices.push((built_in, if built_in { format!("{name}, built into the processor") } else { name }));
         }
     }
-    None
+    let built_in: Vec<bool> = devices.iter().map(|(built_in, _)| *built_in).collect();
+    let picked = typedup_core::graphics::pick(&built_in, allow_built_in);
+    for (i, (_, name)) in devices.iter().enumerate() {
+        if Some(i) != picked {
+            eprintln!("device: {name}, not used");
+        }
+    }
+    picked.map(|i| (i as i32, devices.swap_remove(i).1))
 }
 
 /// Processor cores, not their hyper-threads: ggml's threads wait for each other by spinning (under
@@ -278,11 +289,15 @@ pub fn run_if_asked() -> Option<i32> {
     };
     eprintln!("power throttling: {}", unthrottle());
     let cpu = args.iter().any(|a| a.to_str() == Some("--cpu"));
+    let built_in = args.iter().any(|a| a.to_str() == Some(BUILT_IN));
+    if built_in {
+        eprintln!("built-in graphics: allowed");
+    }
     let prompt = value("--prompt").map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     if !prompt.is_empty() {
         eprintln!("vocabulary: {} words", prompt.split(", ").count());
     }
-    let done = transcribe_file(&model, &audio, &prompt, cpu).and_then(|text| std::fs::write(&out, text).map_err(|e| format!("{}: {e}", out.display())));
+    let done = transcribe_file(&model, &audio, &prompt, cpu, built_in).and_then(|text| std::fs::write(&out, text).map_err(|e| format!("{}: {e}", out.display())));
     Some(match done {
         Ok(()) => 0,
         Err(error) => {
@@ -308,7 +323,7 @@ fn unthrottle() -> String {
     }
 }
 
-fn transcribe_file(model: &Path, audio: &Path, prompt: &str, cpu: bool) -> Result<String, String> {
+fn transcribe_file(model: &Path, audio: &Path, prompt: &str, cpu: bool, built_in: bool) -> Result<String, String> {
     let started = Instant::now();
     let [mut room, mut call] = read_sides(audio).map_err(|e| format!("reading the recording: {e}"))?;
     room.finish();
@@ -336,7 +351,7 @@ fn transcribe_file(model: &Path, audio: &Path, prompt: &str, cpu: bool) -> Resul
     if !cpu {
         eprintln!("{VULKAN_LINE}");
     }
-    let gpu = if cpu { None } else { graphics_card() };
+    let gpu = if cpu { None } else { graphics_card(built_in) };
     match &gpu {
         Some((_, card)) => eprintln!("{GPU_LINE}{card}"),
         None => eprintln!("{CPU_LINE}"),

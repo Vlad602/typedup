@@ -6,6 +6,7 @@ pub mod cleanup;
 pub mod debounce;
 pub mod diagnostics;
 pub mod folders;
+pub mod graphics;
 pub mod level;
 pub mod mp4;
 pub mod progress;
