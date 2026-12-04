@@ -71,12 +71,14 @@ fn show_main(app: &AppHandle) {
 }
 
 fn main() {
-    // A transcription process (`worker.rs`) does its one job and leaves, before anything of the app.
-    if let Some(code) = worker::run_if_asked() {
+    // `--mcp` and `--meetings`: the recordings for Claude, Cursor and a terminal (`meetings.rs`).
+    // Known by the first argument only, so before every mode that looks at all of them: words to
+    // search for (`--meetings search --transcribe-worker`) start nothing else.
+    if let Some(code) = meetings::run_if_asked() {
         std::process::exit(code);
     }
-    // `--mcp` and `--meetings`: the recordings for Claude, Cursor and a terminal (`meetings.rs`).
-    if let Some(code) = meetings::run_if_asked() {
+    // A transcription process (`worker.rs`) does its one job and leaves, before anything of the app.
+    if let Some(code) = worker::run_if_asked() {
         std::process::exit(code);
     }
     tauri::Builder::default()

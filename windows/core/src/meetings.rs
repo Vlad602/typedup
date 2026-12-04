@@ -109,12 +109,22 @@ fn heading(meeting: &Meeting, local: Local) -> String {
 pub const LIST_LIMIT: (usize, usize) = (20, 200);
 pub const SEARCH_LIMIT: (usize, usize) = (20, 100);
 
-/// `list_meetings`: a line for each, newest first; `before` is a day, "2026-12-04".
+// What a tool says about an argument it cannot take (the Mac says the same).
+const LIMIT_WRONG: &str = "limit must be a whole number.";
+const BEFORE_WRONG: &str = "before must be a date like 2026-12-02.";
+const UNREADABLE: &str = "The transcript could not be read.";
+
+/// "id must be a string that is not empty."
+fn not_given(name: &str) -> String {
+    format!("{name} must be a string that is not empty.")
+}
+
+/// `list_meetings`: a line for each, newest first; `before` is a day, "2026-12-02".
 pub fn list(meetings: &[Meeting], limit: usize, before: Option<&str>, local: Local) -> Result<String, String> {
     if let Some(day) = before {
         let shaped = day.len() == 10 && day.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() });
         if !shaped {
-            return Err("before must be a day like 2026-12-04.".into());
+            return Err(BEFORE_WRONG.into());
         }
     }
     let lines: Vec<String> = meetings
@@ -127,17 +137,22 @@ pub fn list(meetings: &[Meeting], limit: usize, before: Option<&str>, local: Loc
     Ok(if lines.is_empty() { "No meetings.".into() } else { lines.join("\n") })
 }
 
-/// A transcript's text, when there is one. Not through a link: one placed next to the recording
-/// would hand any file to the client.
-fn text(meeting: &Meeting) -> Option<String> {
+/// A transcript's text; `Ok(None)`: there is no transcript file. `Err`: there is one and it cannot be
+/// read (not text, refused), or it is a link: one placed next to the recording would hand any file to
+/// the client.
+fn text(meeting: &Meeting) -> Result<Option<String>, String> {
     let file = meeting.path.with_extension("txt");
-    std::fs::symlink_metadata(&file).is_ok_and(|m| m.is_file()).then(|| std::fs::read_to_string(&file).ok())?
+    match std::fs::symlink_metadata(&file) {
+        Err(none) if none.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Ok(found) if found.is_file() => std::fs::read_to_string(&file).map(Some).map_err(|_| UNREADABLE.into()),
+        _ => Err(UNREADABLE.into()),
+    }
 }
 
 /// `get_transcript`: what "Copy text" gives. Only a meeting the listing holds now.
 pub fn transcript(meetings: &[Meeting], asked: &str, local: Local) -> Result<String, String> {
     let meeting = meetings.iter().find(|m| id(&m.path) == asked).ok_or("No meeting with this id. list_meetings gives the ids.")?;
-    let text = text(meeting).ok_or("No transcript yet.")?;
+    let text = text(meeting)?.ok_or("No transcript yet.")?;
     Ok(format!("{}\n{}\n\n{text}", meeting.name, heading(meeting, local)))
 }
 
@@ -146,14 +161,14 @@ pub fn transcript(meetings: &[Meeting], asked: &str, local: Local) -> Result<Str
 pub fn search(meetings: &[Meeting], query: &str, limit: usize, local: Local) -> Result<String, String> {
     let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
     if words.is_empty() {
-        return Err("query is empty.".into());
+        return Err(not_given("query"));
     }
     let (mut blocks, mut left) = (Vec::new(), limit);
     for meeting in meetings.iter().filter(|m| m.transcript) {
         if left == 0 {
             break;
         }
-        let Some(text) = text(meeting) else { continue };
+        let Ok(Some(text)) = text(meeting) else { continue };
         let lines: Vec<&str> = text
             .lines()
             .filter(|line| {
@@ -172,7 +187,8 @@ pub fn search(meetings: &[Meeting], query: &str, limit: usize, local: Local) -> 
 
 // The MCP server: one JSON-RPC 2.0 message on a line (the stdio transport).
 
-const PROTOCOLS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
+// Not 2025-03-26: it obliges a server to take batches, and this one takes a message at a time.
+const PROTOCOLS: [&str; 2] = ["2025-06-18", "2024-11-05"];
 
 /// What `tools/list` answers: the tools, their words and schemas. The Mac has its own copy
 /// (`Meetings.tools`), held to this file by `Scripts/meetings-test.py`.
@@ -180,29 +196,51 @@ fn tools() -> Value {
     serde_json::from_str(include_str!("meetings-tools.json")).expect("meetings-tools.json reads")
 }
 
-/// A tool's `limit`: the default when not given, otherwise brought into 1..=max.
-fn limit(arguments: &Value, (default, max): (usize, usize)) -> usize {
-    arguments["limit"].as_i64().map_or(default, |n| n.clamp(1, max as i64) as usize)
+/// A tool's `limit`: the default when not given (or null), a whole number brought into 1..=max.
+/// Anything else is said, not dropped: the model would believe its limit was kept.
+fn limit(arguments: &Value, (default, max): (usize, usize)) -> Result<usize, String> {
+    match &arguments["limit"] {
+        Value::Null => Ok(default),
+        Value::Number(n) => match n.as_f64() {
+            Some(n) if n.fract() == 0.0 => Ok(n.clamp(1.0, max as f64) as usize),
+            _ => Err(LIMIT_WRONG.into()),
+        },
+        _ => Err(LIMIT_WRONG.into()),
+    }
 }
 
-/// One tool's answer; `None`: no such tool.
+/// A tool's argument that has to be there: a string, not empty.
+fn given<'a>(arguments: &'a Value, name: &str) -> Result<&'a str, String> {
+    arguments[name].as_str().filter(|s| !s.is_empty()).ok_or_else(|| not_given(name))
+}
+
+/// One tool's answer; `None`: no such tool. An argument of the wrong kind is the tool's error.
 fn call(name: &str, arguments: &Value, meetings: &[Meeting], local: Local) -> Option<Result<String, String>> {
     Some(match name {
-        "list_meetings" => list(meetings, limit(arguments, LIST_LIMIT), arguments["before"].as_str(), local),
-        "get_transcript" => transcript(meetings, arguments["id"].as_str().unwrap_or_default(), local),
-        "search_transcripts" => search(meetings, arguments["query"].as_str().unwrap_or_default(), limit(arguments, SEARCH_LIMIT), local),
+        "list_meetings" => limit(arguments, LIST_LIMIT).and_then(|limit| match &arguments["before"] {
+            Value::Null => list(meetings, limit, None, local),
+            Value::String(day) => list(meetings, limit, Some(day), local),
+            _ => Err(BEFORE_WRONG.into()),
+        }),
+        "get_transcript" => given(arguments, "id").and_then(|id| transcript(meetings, id, local)),
+        "search_transcripts" => given(arguments, "query").and_then(|query| search(meetings, query, limit(arguments, SEARCH_LIMIT)?, local)),
         _ => return None,
     })
 }
 
-/// The answer to one line from the client; `None` for a notification and for an empty line.
+/// The answer to one line from the client; `None` for a notification, for an answer sent to us (a
+/// message without a method) and for an empty line.
 pub fn answer(line: &str, version: &str, meetings: &dyn Fn() -> Vec<Meeting>, local: Local) -> Option<String> {
     if line.trim().is_empty() {
         return None;
     }
     let failed = |id: Value, code: i32, message: &str| Some(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }).to_string());
     let Ok(message) = serde_json::from_str::<Value>(line) else { return failed(Value::Null, -32700, "Parse error") };
-    let Some(method) = message["method"].as_str() else { return failed(message["id"].clone(), -32600, "Invalid Request") };
+    // A batch (2025-06-18 has none) or not a message at all.
+    if !message.is_object() {
+        return failed(Value::Null, -32600, "Invalid Request");
+    }
+    let method = message["method"].as_str()?;
     // No id: a notification ("notifications/initialized"), never answered.
     let id = message.get("id")?.clone();
     let params = &message["params"];
@@ -313,7 +351,9 @@ mod tests {
         atom(b"moov", &atom(b"mvhd", &mvhd))
     }
 
-    /// Two made-up meetings, the same as the Mac's check has (`Scripts/meetings-test.sh`).
+    /// Two made-up meetings, the ones the Mac's check has (`Scripts/meetings-test.py`). There they are
+    /// rows of the app's list: one is renamed, one has a link where its transcript goes, a third has
+    /// no transcript and a fourth no file. Here they are files in a folder.
     fn made_up() -> (PathBuf, Vec<Meeting>) {
         let dir = std::env::temp_dir().join(format!("typedup-meetings-{}-{:?}", std::process::id(), std::thread::current().id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -352,7 +392,7 @@ mod tests {
         assert_eq!(list(&meetings, 1, None, &utc).unwrap().lines().count(), 1);
         assert!(list(&meetings, 20, Some("2026-12-03"), &utc).unwrap().starts_with(&weekly));
         assert_eq!(list(&meetings, 20, Some("2026-11-27"), &utc).unwrap(), "No meetings.");
-        assert_eq!(list(&meetings, 20, Some("yesterday"), &utc), Err("before must be a day like 2026-12-04.".into()));
+        assert_eq!(list(&meetings, 20, Some("yesterday"), &utc), Err(BEFORE_WRONG.into()));
 
         assert_eq!(
             transcript(&meetings, &weekly, &utc).unwrap(),
@@ -371,7 +411,7 @@ mod tests {
         assert_eq!(search(&meetings, "tuesday", 20, &utc).unwrap().lines().count(), 3);
         assert_eq!(search(&meetings, "tuesday", 1, &utc).unwrap().lines().count(), 2, "the limit counts lines");
         assert_eq!(search(&meetings, "invoice", 20, &utc).unwrap(), "No matches.");
-        assert_eq!(search(&meetings, "  ", 20, &utc), Err("query is empty.".into()));
+        assert_eq!(search(&meetings, "  ", 20, &utc), Err("query must be a string that is not empty.".into()));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -381,8 +421,49 @@ mod tests {
         let (dir, meetings) = made_up();
         std::os::unix::fs::symlink(dir.join("notes.txt"), dir.join("Standup.txt")).unwrap();
         let meetings: Vec<Meeting> = meetings.into_iter().map(|m| Meeting { transcript: true, ..m }).collect();
-        assert_eq!(transcript(&meetings, &id(&dir.join("Standup.m4a")), &utc), Err("No transcript yet.".into()));
+        assert_eq!(transcript(&meetings, &id(&dir.join("Standup.m4a")), &utc), Err(UNREADABLE.into()));
         assert_eq!(search(&meetings, "recording", 20, &utc).unwrap(), "No matches.");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// "No transcript yet." only when there is no file: one that is there and is not text says so.
+    #[test]
+    fn a_transcript_that_cannot_be_read() {
+        let (dir, meetings) = made_up();
+        let standup = id(&dir.join("Standup.m4a"));
+        assert_eq!(transcript(&meetings, &standup, &utc), Err("No transcript yet.".into()));
+        std::fs::write(dir.join("Standup.txt"), [0xff, 0xfe, b'x']).unwrap();
+        assert_eq!(transcript(&meetings, &standup, &utc), Err("The transcript could not be read.".into()));
+        assert_eq!(search(&meetings, "x", 20, &utc).unwrap(), "No matches.");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// An argument of the wrong kind is said, never dropped.
+    #[test]
+    fn the_arguments() {
+        let (dir, meetings) = made_up();
+        let said = |name: &str, arguments: Value| call(name, &arguments, &meetings, &utc).unwrap();
+        let lines = |said: Result<String, String>| said.unwrap().lines().count();
+        assert_eq!(lines(said("list_meetings", json!({}))), 2);
+        assert_eq!(lines(said("list_meetings", json!({ "limit": null, "before": null }))), 2);
+        assert_eq!(lines(said("list_meetings", Value::Null)), 2);
+        assert_eq!(lines(said("list_meetings", json!({ "limit": 1 }))), 1);
+        assert_eq!(lines(said("list_meetings", json!({ "limit": 1.0 }))), 1);
+        assert_eq!(lines(said("list_meetings", json!({ "limit": -5 }))), 1);
+        assert_eq!(lines(said("list_meetings", json!({ "limit": 1e30 }))), 2);
+        for wrong in [json!("5"), json!(2.5), json!(true), json!([1]), json!({})] {
+            assert_eq!(said("list_meetings", json!({ "limit": wrong })), Err("limit must be a whole number.".into()), "{wrong}");
+            assert_eq!(said("search_transcripts", json!({ "query": "budget", "limit": wrong })), Err("limit must be a whole number.".into()), "{wrong}");
+        }
+        for wrong in [json!(20261202), json!("yesterday"), json!("2026-12-2"), json!(""), json!(false)] {
+            assert_eq!(said("list_meetings", json!({ "before": wrong })), Err("before must be a date like 2026-12-02.".into()), "{wrong}");
+        }
+        for wrong in [Value::Null, json!(""), json!(7), json!(["budget"])] {
+            assert_eq!(said("get_transcript", json!({ "id": wrong })), Err("id must be a string that is not empty.".into()), "{wrong}");
+            assert_eq!(said("search_transcripts", json!({ "query": wrong })), Err("query must be a string that is not empty.".into()), "{wrong}");
+        }
+        assert_eq!(said("get_transcript", json!({})), Err("id must be a string that is not empty.".into()));
+        assert_eq!(said("search_transcripts", json!({ "query": "   " })), Err("query must be a string that is not empty.".into()));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -394,7 +475,7 @@ mod tests {
         let again = || meetings.iter().map(|m| Meeting { path: m.path.clone(), name: m.name.clone(), ..*m }).collect::<Vec<_>>();
         let call = |id: u32, name: &str, arguments: Value| json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": name, "arguments": arguments } }).to_string();
         let sent = [
-            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}"#.to_string(),
+            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}"#.to_string(),
             r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#.to_string(),
             String::new(),
             r#"{"jsonrpc":"2.0","id":"p","method":"ping"}"#.to_string(),
@@ -407,17 +488,24 @@ mod tests {
             r#"{"jsonrpc":"2.0","id":8,"method":"resources/list"}"#.to_string(),
             "not json".to_string(),
             r#"{"jsonrpc":"2.0","id":9,"method":"initialize","params":{"protocolVersion":"1999-01-01"}}"#.to_string(),
+            // An answer sent to us: nothing back.
+            r#"{"jsonrpc":"2.0","id":10,"result":{}}"#.to_string(),
+            r#"{"jsonrpc":"2.0","id":11,"error":{"code":-32601,"message":"Method not found"}}"#.to_string(),
+            r#"[{"jsonrpc":"2.0","id":12,"method":"ping"}]"#.to_string(),
+            r#"{"jsonrpc":"2.0","id":13,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}"#.to_string(),
+            call(14, "list_meetings", json!({ "limit": "5" })),
+            call(15, "get_transcript", json!({})),
         ];
         let mut output = Vec::new();
         let code = run(&Ask::Mcp, "9.9.9", &again, &utc, sent.join("\n").as_bytes(), &mut output, std::io::sink());
         assert_eq!(code, 0);
         let got: Vec<Value> = String::from_utf8(output).unwrap().lines().map(|l| serde_json::from_str(l).expect("a message on each line")).collect();
-        assert_eq!(got.len(), 11, "no answer to the notification and to the empty line");
+        assert_eq!(got.len(), 15, "no answer to the notification, to the empty line and to the answers sent to us");
         assert!(got.iter().all(|m| m["jsonrpc"] == "2.0"));
         let text = |m: &Value| m["result"]["content"][0]["text"].as_str().unwrap_or_default().to_string();
 
         assert_eq!(got[0]["id"], 1);
-        assert_eq!(got[0]["result"], json!({ "protocolVersion": "2025-03-26", "capabilities": { "tools": {} }, "serverInfo": { "name": "typedup", "version": "9.9.9" } }));
+        assert_eq!(got[0]["result"], json!({ "protocolVersion": "2024-11-05", "capabilities": { "tools": {} }, "serverInfo": { "name": "typedup", "version": "9.9.9" } }));
         assert_eq!(got[1], json!({ "jsonrpc": "2.0", "id": "p", "result": {} }));
         let names: Vec<&str> = got[2]["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
         assert_eq!(names, ["list_meetings", "get_transcript", "search_transcripts"]);
@@ -433,6 +521,10 @@ mod tests {
         assert_eq!((&got[8]["id"], &got[8]["error"]["code"]), (&json!(8), &json!(-32601)));
         assert_eq!((&got[9]["id"], &got[9]["error"]["code"]), (&Value::Null, &json!(-32700)));
         assert_eq!(got[10]["result"]["protocolVersion"], "2025-06-18");
+        assert_eq!((&got[11]["id"], &got[11]["error"]["code"]), (&Value::Null, &json!(-32600)), "a batch");
+        assert_eq!((&got[12]["id"], &got[12]["result"]["protocolVersion"]), (&json!(13), &json!("2025-06-18")), "2025-03-26 is not offered");
+        assert_eq!((text(&got[13]).as_str(), &got[13]["result"]["isError"]), ("limit must be a whole number.", &json!(true)));
+        assert_eq!((text(&got[14]).as_str(), &got[14]["result"]["isError"]), ("id must be a string that is not empty.", &json!(true)));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -447,6 +539,7 @@ mod tests {
         assert!(matches!(asked(&args("--meetings list")), Some(Ok(Asked { ask: Ask::List, .. }))));
         assert!(matches!(asked(&args("--meetings --data x text 1a2b3c4d")), Some(Ok(Asked { ask: Ask::Text(id), data: Some(_) })) if id == "1a2b3c4d"));
         assert!(matches!(asked(&args("--meetings search budget tuesday")), Some(Ok(Asked { ask: Ask::Search(q), .. })) if q == "budget tuesday"));
+        assert!(matches!(asked(&args("--meetings search --transcribe-worker")), Some(Ok(Asked { ask: Ask::Search(q), .. })) if q == "--transcribe-worker"));
         for unclear in ["--meetings", "--meetings text", "--meetings search", "--meetings list all", "--mcp list", "--mcp --data", "--meetings list --data x"] {
             assert!(matches!(asked(&args(unclear)), Some(Err(USAGE))), "{unclear}");
         }

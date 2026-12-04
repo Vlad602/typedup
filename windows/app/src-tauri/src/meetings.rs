@@ -6,8 +6,8 @@ use std::path::PathBuf;
 
 use typedup_core::meetings::{self as core, Ask, Asked, When};
 
-/// Does the job, if this process was started for it: its exit code. In `main` before anything of
-/// Tauri, as the transcription worker is.
+/// Does the job, if this process was started for it: its exit code. The first thing `main` asks,
+/// before the transcription worker and anything of Tauri.
 pub fn run_if_asked() -> Option<i32> {
     let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
     let asked = core::asked(&args)?;

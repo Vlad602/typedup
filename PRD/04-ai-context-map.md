@@ -130,7 +130,7 @@ Sources/Recorder/
   TimeFormat.swift                 общий форматтер времени (таймер записи + плеер; дата и длина записи для
                                    строки списка, «Copy text» и Meetings)
   Meetings.swift                   записи для Claude, Cursor и терминала: --mcp (MCP-сервер на stdio) и
-                                   --meetings list|text|search (из Launch.main, до AppKit); только чтение,
+                                   --meetings list|text|search (первая проверка в Launch.main); только чтение,
                                    без сети; список — RecordingsStore(readOnly:).load(); встреча называется
                                    только id из списка, путь от клиента не открывается; тексты и схемы те
                                    же, что в windows/core/src/meetings.rs (features §29)
@@ -451,7 +451,7 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      умолчанию, выбранная и прежние), новые сверху, длина, статус .txt,
                                      строка модели; открыть .txt / папку (что в ходу) — ShellExecuteW;
                                      пути из окна принимаются только .m4a прямо в одной из этих папок
-    src/meetings.rs                  --mcp и --meetings (первым делом в main, после воркера, до Tauri):
+    src/meetings.rs                  --mcp и --meetings (первая проверка в main, до воркера и Tauri):
                                      папки записей без Tauri (%APPDATA%\<имя>\settings.json через
                                      settings::read_at, %LOCALAPPDATA%\<имя>\Recordings), версия и имя из
                                      tauri.conf.json, местное время (SystemTimeToTzSpecificLocalTime),
@@ -1461,6 +1461,13 @@ tail -50 ~/Library/Logs/"Typed Up"/typedup.log
   `core/src/meetings.rs`, `meetings-tools.json`) и прогони обе проверки: `cargo test -p typedup-core
   meetings` и `python3 Scripts/meetings-test.py`.
 - **Проверять только на выдуманных данных** (`--data <папка>`): без неё режим читает настоящие записи.
+- **Проверка режима стоит первой** (`Launch.main`, `main.rs`): режим узнаётся по первому аргументу,
+  остальные режимы ищут свой аргумент среди всех. Новый режим ставить после неё.
+- **Аргумент не того вида — ошибка инструмента, не пропуск** (тексты в features §29, одни на обеих
+  системах). «No transcript yet.» только когда файла нет; нечитаемый файл и ссылка — «The transcript
+  could not be read.».
+- **Стало можно читать что-то новое подключённой программе — поправь сайт** (инвариант 21: ответ
+  «Is anything uploaded?» и Privacy).
 
 ## Чего НЕ делать без необходимости
 

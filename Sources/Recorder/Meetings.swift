@@ -23,7 +23,7 @@ struct Meetings {
     typealias Said = (text: String, isError: Bool)
 
     /// Does the job and exits, if this process was started for it: the first argument is the mode.
-    /// In `Launch.main` before anything of AppKit or the app, as the transcription worker is.
+    /// The first thing `Launch.main` asks, before every other mode and anything of AppKit or the app.
     static func runIfAsked() {
         var args = Array(CommandLine.arguments.dropFirst())
         guard let mode = args.first, mode == mcpArgument || mode == meetingsArgument else { return }
@@ -79,10 +79,22 @@ struct Meetings {
         return formatter
     }()
 
-    /// `list_meetings`: a line for each, newest first; `before` is a day, "2026-12-04".
+    // What a tool says about an argument it cannot take (Windows says the same).
+    private static let limitWrong = "limit must be a whole number."
+    private static let beforeWrong = "before must be a date like 2026-12-02."
+    private static let unreadable = "The transcript could not be read."
+    private static func notGiven(_ name: String) -> String { "\(name) must be a string that is not empty." }
+
+    /// What is wrong with a tool's arguments: said to the client as the tool's error.
+    private struct Wrong: Error { let text: String }
+
+    /// `list_meetings`: a line for each, newest first; `before` is a day, "2026-12-02".
     func list(limit: Int, before: String?) -> Said {
-        if let before, before.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) == nil {
-            return ("before must be a day like 2026-12-04.", true)
+        if let before {
+            let shaped = before.utf8.count == 10 && before.utf8.enumerated().allSatisfy { at, byte in
+                at == 4 || at == 7 ? byte == UInt8(ascii: "-") : (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte)
+            }
+            guard shaped else { return (Self.beforeWrong, true) }
         }
         let lines = store.load()
             .map { ($0, Self.stamp.string(from: $0.startedAt)) }
@@ -94,12 +106,21 @@ struct Meetings {
         return (lines.isEmpty ? "No meetings." : lines.joined(separator: "\n"), false)
     }
 
-    /// A transcript's text, when there is one. Not through a link: one placed where the transcript
-    /// goes would hand any file to the client.
-    private func text(_ recording: Recording) -> String? {
+    /// A transcript's text; nil: there is no transcript file. Throws when there is one and it cannot
+    /// be read (not text, macOS refuses the program that started this), or it is a link: one placed
+    /// where the transcript goes would hand any file to the client.
+    private func text(_ recording: Recording) throws -> String? {
         let file = store.transcriptURL(for: recording)
-        guard (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { return nil }
-        return try? String(contentsOf: file, encoding: .utf8)
+        do {
+            // The file itself, not what a link points at.
+            let kind = try FileManager.default.attributesOfItem(atPath: file.path)[.type] as? FileAttributeType
+            guard kind == .typeRegular else { throw Wrong(text: Self.unreadable) }
+            return try String(contentsOf: file, encoding: .utf8)
+        } catch CocoaError.fileReadNoSuchFile {
+            return nil
+        } catch {
+            throw Wrong(text: Self.unreadable)
+        }
     }
 
     /// `get_transcript`: what "Copy text" gives. Only a meeting the list holds now.
@@ -107,7 +128,9 @@ struct Meetings {
         guard let recording = store.load().first(where: { Self.id($0) == id }) else {
             return ("No meeting with this id. list_meetings gives the ids.", true)
         }
-        guard let text = text(recording) else { return ("No transcript yet.", true) }
+        let found: String?
+        do { found = try text(recording) } catch { return (Self.unreadable, true) }
+        guard let text = found else { return ("No transcript yet.", true) }
         return ("\(recording.name)\n\(TimeFormat.dateString(recording.startedAt)) · \(TimeFormat.durationString(recording.duration))\n\n\(text)", false)
     }
 
@@ -115,11 +138,11 @@ struct Meetings {
     /// each meeting's own line, newest meeting first; `limit` counts the lines found.
     func search(_ query: String, limit: Int) -> Said {
         let words = query.lowercased().split(whereSeparator: \.isWhitespace)
-        guard !words.isEmpty else { return ("query is empty.", true) }
+        guard !words.isEmpty else { return (Self.notGiven("query"), true) }
         var blocks: [String] = []
         var left = limit
         for recording in store.load() where left > 0 {
-            guard let text = text(recording) else { continue }
+            guard let text = try? text(recording) else { continue }
             let lines = text.split(whereSeparator: \.isNewline)
                 .filter { line in
                     let lower = line.lowercased()
@@ -135,7 +158,8 @@ struct Meetings {
 
     // MARK: - The MCP server: one JSON-RPC 2.0 message on a line (the stdio transport)
 
-    private static let protocols = ["2025-06-18", "2025-03-26", "2024-11-05"]
+    // Not 2025-03-26: it obliges a server to take batches, and this one takes a message at a time.
+    private static let protocols = ["2025-06-18", "2024-11-05"]
 
     /// What `tools/list` answers. The same as `windows/core/src/meetings-tools.json`
     /// (`Scripts/meetings-test.py` compares the two).
@@ -178,22 +202,46 @@ struct Meetings {
         ]
         """#.utf8))
 
-    /// A tool's `limit`: the default when not given, otherwise brought into 1...max.
-    private static func limit(_ arguments: [String: Any], _ limits: (default: Int, max: Int)) -> Int {
-        (arguments["limit"] as? Int).map { min(max($0, 1), limits.max) } ?? limits.default
+    /// A tool's `limit`: the default when not given (or null), a whole number brought into 1...max.
+    /// Anything else is said, not dropped: the model would believe its limit was kept.
+    private static func limit(_ arguments: [String: Any], _ limits: (default: Int, max: Int)) throws -> Int {
+        guard let given = arguments["limit"], !(given is NSNull) else { return limits.default }
+        // A JSON `true` is a number to Foundation: told apart by its type.
+        guard let number = given as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              number.doubleValue.rounded() == number.doubleValue else { throw Wrong(text: limitWrong) }
+        return Int(min(max(number.doubleValue, 1), Double(limits.max)))
     }
 
-    /// One tool's answer; nil: no such tool.
+    /// A tool's argument that has to be there: a string, not empty.
+    private static func given(_ arguments: [String: Any], _ name: String) throws -> String {
+        guard let text = arguments[name] as? String, !text.isEmpty else { throw Wrong(text: notGiven(name)) }
+        return text
+    }
+
+    /// One tool's answer; nil: no such tool. An argument of the wrong kind is the tool's error.
     private func call(_ name: String, _ arguments: [String: Any]) -> Said? {
-        switch name {
-        case "list_meetings": list(limit: Self.limit(arguments, Self.listLimit), before: arguments["before"] as? String)
-        case "get_transcript": transcript(id: arguments["id"] as? String ?? "")
-        case "search_transcripts": search(arguments["query"] as? String ?? "", limit: Self.limit(arguments, Self.searchLimit))
-        default: nil
+        do {
+            switch name {
+            case "list_meetings":
+                let limit = try Self.limit(arguments, Self.listLimit)
+                guard let before = arguments["before"], !(before is NSNull) else { return list(limit: limit, before: nil) }
+                guard let day = before as? String else { throw Wrong(text: Self.beforeWrong) }
+                return list(limit: limit, before: day)
+            case "get_transcript":
+                return transcript(id: try Self.given(arguments, "id"))
+            case "search_transcripts":
+                let query = try Self.given(arguments, "query")
+                return search(query, limit: try Self.limit(arguments, Self.searchLimit))
+            default:
+                return nil
+            }
+        } catch {
+            return ((error as? Wrong)?.text ?? "\(error)", true)
         }
     }
 
-    /// The answer to one line from the client; nil for a notification and for an empty line.
+    /// The answer to one line from the client; nil for a notification, for an answer sent to us (a
+    /// message without a method) and for an empty line.
     func answer(_ line: String) -> Data? {
         guard !line.allSatisfy(\.isWhitespace) else { return nil }
         func message(_ id: Any, _ body: [String: Any]) -> Data? {
@@ -205,8 +253,9 @@ struct Meetings {
         guard let parsed = try? JSONSerialization.jsonObject(with: Data(line.utf8), options: [.fragmentsAllowed]) else {
             return failed(NSNull(), -32700, "Parse error")
         }
-        let request = parsed as? [String: Any] ?? [:]
-        guard let method = request["method"] as? String else { return failed(request["id"] ?? NSNull(), -32600, "Invalid Request") }
+        // A batch (2025-06-18 has none) or not a message at all.
+        guard let request = parsed as? [String: Any] else { return failed(NSNull(), -32600, "Invalid Request") }
+        guard let method = request["method"] as? String else { return nil }
         // No id: a notification ("notifications/initialized"), never answered.
         guard let id = request["id"] else { return nil }
         let params = request["params"] as? [String: Any] ?? [:]

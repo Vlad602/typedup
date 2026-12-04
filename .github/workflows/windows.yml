@@ -147,6 +147,9 @@ jobs:
           # The app's own folders, on a machine where it never ran: nothing, and no error.
           $none = (& $exe --meetings list | Out-String).Trim()
           if ($LASTEXITCODE -ne 0 -or $none -ne 'No meetings.') { throw "--meetings list without recordings: $LASTEXITCODE $none" }
+          # Words to search for are words, whatever they look like: no other mode of the program starts.
+          $words = (& $exe --meetings --data $data search --transcribe-worker | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $words -ne 'No matches.') { throw "--meetings search --transcribe-worker: $LASTEXITCODE $words" }
           # As an MCP client holds it: pipes, a line there and a line back while its input stays open.
           $start = [System.Diagnostics.ProcessStartInfo]::new($exe)
           '--mcp', '--data', $data | ForEach-Object { $start.ArgumentList.Add($_) }
