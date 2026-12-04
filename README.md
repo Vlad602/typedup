@@ -188,6 +188,67 @@ Privacy & Security → Open Anyway, дальше оно обновляется �
 путей в логах нет (`<private>`). Отправить лог вместе со сводкой и отчётами о падениях — Settings →
 Help → **Save…**: искать файлы самому не нужно.
 
+## Claude, Cursor and other MCP clients
+
+Записи можно дать Claude, Cursor и любой программе, которая говорит по MCP: список встреч, текст
+расшифровки, поиск по расшифровкам. Ставить ничего не нужно: это режим самой программы Typed Up
+(`--mcp`). Он только читает и в сеть не ходит; приложению при этом работать не обязательно.
+
+Программа: на Маке `/Applications/Typed Up.app/Contents/MacOS/TypedUp`, на Windows
+`%LOCALAPPDATA%\Typed Up\typedup.exe`.
+
+**Claude Code:**
+
+```bash
+claude mcp add typedup -- "/Applications/Typed Up.app/Contents/MacOS/TypedUp" --mcp     # Mac
+claude mcp add typedup -- "$env:LOCALAPPDATA\Typed Up\typedup.exe" --mcp                # Windows, PowerShell
+```
+
+**Claude Desktop** (Settings → Developer → Edit Config, файл `claude_desktop_config.json`) и **Cursor**
+(`~/.cursor/mcp.json`) берут одно и то же. Мак:
+
+```json
+{
+  "mcpServers": {
+    "typedup": {
+      "command": "/Applications/Typed Up.app/Contents/MacOS/TypedUp",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+Windows (в JSON путь пишется целиком, `%LOCALAPPDATA%` там не раскрывается; `<you>` — имя пользователя):
+
+```json
+{
+  "mcpServers": {
+    "typedup": {
+      "command": "C:\\Users\\<you>\\AppData\\Local\\Typed Up\\typedup.exe",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+Инструменты: `list_meetings` (встречи, новые сверху), `get_transcript` (расшифровка по id из списка),
+`search_transcripts` (реплики, где есть все слова запроса).
+
+То же в терминале:
+
+```bash
+"/Applications/Typed Up.app/Contents/MacOS/TypedUp" --meetings list
+"/Applications/Typed Up.app/Contents/MacOS/TypedUp" --meetings text <id>
+"/Applications/Typed Up.app/Contents/MacOS/TypedUp" --meetings search budget tuesday
+& "$env:LOCALAPPDATA\Typed Up\typedup.exe" --meetings list | more     # Windows, PowerShell
+```
+
+На Windows у программы нет своего окна консоли: с `| more` терминал дожидается текста, без него
+текст может появиться уже после приглашения.
+
+**Конфиденциальность.** Само приложение по-прежнему ничего не отправляет. Программа, которую вы
+подключили, читает расшифровки, которые вы у неё просите, и может отправить их своей модели.
+
 ## Структура
 
 ```

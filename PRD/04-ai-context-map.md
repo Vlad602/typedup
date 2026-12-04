@@ -127,7 +127,13 @@ Sources/Recorder/
   Models.swift                     struct Recording (Codable; + transcribedAt + videoFileName) + enum TranscriptStatus
   PlaybackController.swift         @MainActor @Observable: воспроизведение записей (AVPlayer) для мини-плеера;
                                    enum Phase, перемотка, громкость; живёт в AppState.playback
-  TimeFormat.swift                 общий форматтер времени (таймер записи + плеер)
+  TimeFormat.swift                 общий форматтер времени (таймер записи + плеер; дата и длина записи для
+                                   строки списка, «Copy text» и Meetings)
+  Meetings.swift                   записи для Claude, Cursor и терминала: --mcp (MCP-сервер на stdio) и
+                                   --meetings list|text|search (из Launch.main, до AppKit); только чтение,
+                                   без сети; список — RecordingsStore(readOnly:).load(); встреча называется
+                                   только id из списка, путь от клиента не открывается; тексты и схемы те
+                                   же, что в windows/core/src/meetings.rs (features §29)
   Transcription/
     TranscriptionQueue.swift       actor: последовательная фоновая очередь + статус-колбэк в AppState;
                                    на каждую запись — процесс расшифровки, ждёт его, пишет .txt
@@ -289,6 +295,9 @@ Scripts/
                                    Cloudflare Pages (wrangler; проект — из AppPaths.releaseList)
   apple-signing.sh                 check: что на этом Маке есть для подписи Apple (сертификат Developer ID,
                                    данные для сервиса проверки, инструменты) и что сделать с недостающим
+  meetings-test.py                 проверка --mcp и --meetings Мака против собранной программы на выдуманном
+                                   списке (--data): сессия MCP, тексты, tools/list = meetings-tools.json,
+                                   в папке ничего не записано (swift build --product Recorder, затем скрипт)
   release-test.sh, release-test/   проверка release.sh по «яблочному» пути без Apple: подставные security,
                                    codesign, xcrun (notarytool, stapler) и spctl; плюс кто может подписать
                                    настоящий выпуск (--self-signed); 38 проверок
@@ -368,6 +377,12 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      пишущейся ещё нет moov — её нет и в списке
     src/graphics.rs                  на какой видеокарте идёт расшифровка: отдельная первой, встроенная в
                                      процессор — только с разрешения из Settings; место в списке ggml
+    src/meetings.rs                  записи для Claude, Cursor и терминала (= Meetings.swift): scan — законченные
+                                     .m4a в папках записей (из него же список главного окна), тексты
+                                     list/transcript/search, MCP-сервер (answer, run), разбор аргументов
+                                     (asked); местное время даёт приложение (Local); тесты — целая сессия
+    src/meetings-tools.json          схемы и слова трёх инструментов MCP: Windows берёт файл как есть,
+                                     копию Мака сверяет Scripts/meetings-test.py
     src/folders.rs                   папки записей (на Windows): каждая один раз (регистр букв и
                                      конечная черта не в счёт), .m4a прямо в них (нет
                                      папки — пропуск), «путь из окна — запись в одной из них»
@@ -436,6 +451,11 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      умолчанию, выбранная и прежние), новые сверху, длина, статус .txt,
                                      строка модели; открыть .txt / папку (что в ходу) — ShellExecuteW;
                                      пути из окна принимаются только .m4a прямо в одной из этих папок
+    src/meetings.rs                  --mcp и --meetings (первым делом в main, после воркера, до Tauri):
+                                     папки записей без Tauri (%APPDATA%\<имя>\settings.json через
+                                     settings::read_at, %LOCALAPPDATA%\<имя>\Recordings), версия и имя из
+                                     tauri.conf.json, местное время (SystemTimeToTzSpecificLocalTime),
+                                     консоль терминала для --meetings (AttachConsole); остальное — core
     src/worker.rs                    процесс расшифровки (= TranscriptionWorker, та же программа с
                                      --transcribe-worker): дорожки 2 и 3 через Media Foundation, Whisper на
                                      каждую сторону; у приложения — в Job Object (уходит с ним); приоритет
@@ -1428,6 +1448,19 @@ tail -50 ~/Library/Logs/"Typed Up"/typedup.log
   приложения 30 с, отметки — 90 с, а без единой копии приложения 10 с подряд считает запуск
   несостоявшимся; сборке — 3 попытки (`UpdateBook.giveUpAfter`). Выключатель — `UserDefaults` ключ
   `updateAutomatically` (по умолчанию включён). Папка — `~/Library/Application Support/Typed Up/Updates`.
+
+### Записи для Claude, Cursor и терминала (`--mcp`, `--meetings`)
+
+- **Только чтение.** Режим не пишет ни список записей, ни настройки и не создаёт папок
+  (`RecordingsStore(readOnly: true)`; на Windows — `settings::read_at`, не `update`). В сеть не ходит.
+- **Встреча — только по id из списка.** Ничего из присланного клиентом не открывается как путь; новая
+  возможность, которой нужен файл, берёт его из списка по id. Расшифровка — только обычный файл, не ссылка.
+- **В stdout режима `--mcp` — только сообщения протокола**, по одному в строке; всё прочее — в stderr.
+  `Log.*` и `print` там не звать.
+- **Тексты и схемы одни на Маке и Windows.** Меняешь — меняй оба (`Meetings.swift`,
+  `core/src/meetings.rs`, `meetings-tools.json`) и прогони обе проверки: `cargo test -p typedup-core
+  meetings` и `python3 Scripts/meetings-test.py`.
+- **Проверять только на выдуманных данных** (`--data <папка>`): без неё режим читает настоящие записи.
 
 ## Чего НЕ делать без необходимости
 
