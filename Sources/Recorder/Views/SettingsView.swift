@@ -9,6 +9,8 @@ struct SettingsView: View {
     /// Source picked in the "add a rule" row, waiting for a folder to be chosen.
     @State private var pendingSourceID: String?
     @State private var showsLicenses = false
+    @State private var microphoneTest = MicrophoneTest()
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var app = app
@@ -115,6 +117,8 @@ struct SettingsView: View {
                     }
                 }
 
+                MicrophoneTestRow(test: microphoneTest, toggle: toggleMicrophoneTest)
+
                 Text("The other side (system output) is always recorded. This only picks the device for your own voice (useful if your call app uses a virtual microphone). Applies to new recordings.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -171,6 +175,12 @@ struct SettingsView: View {
             devices = app.availableInputDevices()
             app.refreshLoginItem()
         }
+        // The test is the window's: closed, it stops. Another microphone picked: the test moves to it.
+        .onDisappear { microphoneTest.stop() }
+        .onChange(of: app.selectedMicrophoneUID) { _, picked in
+            microphoneTest.message = nil
+            if microphoneTest.isRunning { microphoneTest.start(deviceID: picked) }
+        }
         .sheet(isPresented: $showsLicenses) {
             LicensesView()
         }
@@ -182,6 +192,21 @@ struct SettingsView: View {
         let base = "People get their names where the conversation shows them: someone calls them by name and they answer. Everyone else stays “Speaker N”. Worked out on this Mac by a local model: a \(NameModelSetup.downloadSize) download, and over 3 GB of memory while it works, after each call. Nothing is sent anywhere. Applies to new transcripts."
         return MemoryUse.roomForNames() ? base
             : base + " Off unless you switch it on: this Mac has \(MemoryUse.gigabytesOfThisMac) GB of memory."
+    }
+
+    /// "Test" / "Stop" by the microphone picker. Never the first thing that asks macOS for the
+    /// microphone: not allowed yet, the click leads to the setup sheet, which says what the
+    /// microphone is for and asks (invariant 2).
+    private func toggleMicrophoneTest() {
+        if microphoneTest.isRunning {
+            microphoneTest.stop()
+        } else if Permissions.microphone == .allowed {
+            microphoneTest.start(deviceID: app.selectedMicrophoneUID)
+        } else {
+            microphoneTest.message = nil
+            app.setupVisible = true
+            openWindow(id: "main")
+        }
     }
 
     /// Ask for a folder and store it as this source's rule. Cancel = no change.
@@ -196,6 +221,27 @@ struct SettingsView: View {
         if let current { panel.directoryURL = current }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         app.setFolder(url, for: source.id)
+    }
+}
+
+/// "Test" under the microphone picker: the button, and beside it the level while the test runs, or
+/// what went wrong. The words are the Windows app's (`microphone.js`).
+struct MicrophoneTestRow: View {
+    let test: MicrophoneTest
+    let toggle: () -> Void
+
+    var body: some View {
+        HStack(spacing: Layout.trailingGap) {
+            Button(test.isRunning ? "Stop" : "Test", action: toggle)
+            if test.isRunning {
+                ProgressView(value: test.level)
+                    .accessibilityLabel("Microphone level")
+            } else if let message = test.message {
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 }
 

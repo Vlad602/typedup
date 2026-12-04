@@ -115,6 +115,9 @@ Sources/Recorder/
   RecordingsStore.swift            манифест recordings.json + файлы (Recordings/Transcripts/Video) +
                                    export/trash/open/наименование/переименование
   AudioDevices.swift               перечисление устройств входа для пикера в настройках
+  MicrophoneTest.swift             «Test» у пикера: уровень выбранного микрофона 10 с (своя AVCaptureSession,
+                                   ничего не пишет; очередь звука — только атомарные значения, инвариант 7);
+                                   не при записи и не первым спрашивает macOS о микрофоне (за этим — SettingsView)
   LoginItem.swift                  автозапуск при входе: SMAppService.mainApp (состояние читается у macOS,
                                    не хранится), запуск системой при входе — без окна (keepWindowAway);
                                    так же без окна — запуск с --background (после обновления без спроса)
@@ -169,6 +172,7 @@ Sources/RecorderLogic/
                                    строки под именем и текста .txt; те же байты, что у Windows (core/src/export.rs),
                                    образцы общие — Fixtures/export (export-test)
   StoppedCall.swift                запись звонка остановлена вручную — помнится через перезапуск
+  MicLevel.swift                   «Test» микрофона: самый громкий отсчёт буфера и шкала полоски (−60…0 дБ, как на Windows)
   OldRecordings.swift              «Delete old recordings»: какие записи старше 7/14/30/90 дней (чистая функция, cleanup-test)
                                    приложения: программа звонка + когда его видели в последний раз, в
                                    настройках (`stoppedCallSource`, `stoppedCallSeen`); тот же ли это
@@ -205,7 +209,7 @@ Sources/license-test/main.swift    проверки пробного перио�
 Sources/update-test/main.swift     проверки обновлений без сети и без приложения: ReleaseFeed, UpdateBook,
                                    BundleSwap; с --release АРХИВ ВЕРСИЯ СБОРКА --like ПРИЛОЖЕНИЕ — ещё и
                                    UpdateBundle на настоящем пробном выпуске (чужая подпись, порча)
-Sources/call-debounce-test/main.swift  проверки CallDebouncer на тестовых часах и StoppedCall (swift run -c release call-debounce-test)
+Sources/call-debounce-test/main.swift  проверки CallDebouncer на тестовых часах, StoppedCall и MicLevel (swift run -c release call-debounce-test)
 Sources/cleanup-test/main.swift  проверки OldRecordings: граница возраста, исключения (swift run cleanup-test)
 Sources/import-test/main.swift   проверки FileImport («Transcribe a file…») на своих файлах во временной папке;
                                  аргумент — трёхдорожечная запись (windows/tools/test-call/test-call.m4a), дальше
@@ -893,7 +897,8 @@ Scripts/release-windows.sh         выпуск для Windows: установщ
 - Меню-бар / иконки трея → `Views/MenuBar.swift` + сцена в `RecorderApp`.
 - Иконка приложения (Dock/Finder) → `Scripts/make-appicon.swift` (вектор, концепт C) →
   `Resources/AppIcon.icns`. Не путать с иконками трея.
-- Настройки/выбор мика → `Views/SettingsView.swift` + `AudioDevices` + `AppState.selectedMicrophoneUID`.
+- Настройки/выбор мика → `Views/SettingsView.swift` + `AudioDevices` + `AppState.selectedMicrophoneUID`;
+  «Test» → `MicrophoneTestRow` там же + `MicrophoneTest` + `MicLevel`.
 - Имена приложения (системное имя, папки данных и лога, имена файлов лога) → `AppPaths`
   (`Sources/RecorderLogic`); имя в окнах → `AppInfo.name`; имя бандла и процесса → `Scripts/build-app.sh`.
   Перенос со старого имени → `RenameMigration` (`RecorderLogic`) + `Rename.swift`.
@@ -1300,7 +1305,7 @@ that key»). После проверки — удалить ручки и зап
 
 **Снимки окон без экрана:** `"Typed Up.app/Contents/MacOS/TypedUp" --self-test-snapshots ПАПКА` (основной
 экземпляр закрыть) — Settings (верх, середина — секция Transcripts — и низ), `transcript-options-*`
-(«Transcribe automatically» выключен, «Delete old recordings» включён на 7 днях, 3 записи), Acknowledgements, окно
+(«Transcribe automatically» выключен, «Delete old recordings» включён на 7 днях, 3 записи), `microphone-test-*` (строка «Test» с идущей проверкой; микрофон не открывается), Acknowledgements, окно
 знакомства (в том числе `welcome-*-audio-denied` — системный звук выключен — и `-audio-asking` — вопрос
 macOS на экране) и окно выбора экрана без разрешения на запись экрана (`screen-permission-*`: не
 спрашивали, отправили в System Settings, включено — нужен перезапуск; с разрешением это окно не
