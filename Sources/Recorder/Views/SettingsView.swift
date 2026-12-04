@@ -9,6 +9,8 @@ struct SettingsView: View {
     /// Source picked in the "add a rule" row, waiting for a folder to be chosen.
     @State private var pendingSourceID: String?
     @State private var showsLicenses = false
+    /// "Copy Setup Command" says "Copied" for a moment.
+    @State private var copiedSetupCommand = false
 
     var body: some View {
         @Bindable var app = app
@@ -133,6 +135,16 @@ struct SettingsView: View {
                     }
                     Button("Save…") { app.saveDiagnostics() }
                         .disabled(app.isSavingDiagnostics)
+                }
+                HStack {
+                    LabelWithNote("Claude, Cursor and other AI tools", note: "They can list, read and search your meetings through a local MCP server. The program you connect reads the transcripts you ask it for and may send them to its model.\nFor Claude Desktop and Cursor see the README.")
+                    Spacer(minLength: Layout.trailingGap)
+                    Button(copiedSetupCommand ? "Copied" : "Copy Setup Command") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(MeetingsSetup.claudeCommand(executable: Bundle.main.executablePath ?? CommandLine.arguments[0]), forType: .string)
+                        copiedSetupCommand = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copiedSetupCommand = false }
+                    }
                 }
             }
 

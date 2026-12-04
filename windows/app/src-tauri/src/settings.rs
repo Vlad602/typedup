@@ -151,6 +151,12 @@ pub struct View {
     built_in_graphics: Option<bool>,
 }
 
+/// "Copy Setup Command" (Settings → Help): Claude Code's command with the path of this program.
+#[tauri::command]
+pub fn mcp_setup_command() -> Result<String, String> {
+    std::env::current_exe().map(|exe| typedup_core::meetings::setup_command(&exe)).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn settings(app: AppHandle) -> View {
     let updates = app.state::<Updates>();

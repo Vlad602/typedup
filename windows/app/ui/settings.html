@@ -6,6 +6,7 @@
 <title>Typed Up Settings</title>
 <link rel="stylesheet" href="style.css">
 <script src="errors.js"></script>
+<script src="clipboard.js" defer></script>
 <script src="settings.js" defer></script>
 <script src="microphone.js" defer></script>
 </head>
@@ -127,6 +128,14 @@
             </div>
             <button type="button" id="open-log-folder">Open Log Folder</button>
             <button type="button" id="save-diagnostics">Save…</button>
+        </div>
+        <div class="card setting-card">
+            <div class="setting-text">
+                <span class="name">Claude, Cursor and other AI tools</span>
+                <span class="note">They can list, read and search your meetings through a local MCP server. The program you connect reads the transcripts you ask it for and may send them to its model.</span>
+                <span class="note">For Claude Desktop and Cursor see the README.</span>
+            </div>
+            <button type="button" id="copy-setup-command">Copy Setup Command</button>
         </div>
     </section>
 

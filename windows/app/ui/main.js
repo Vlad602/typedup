@@ -73,20 +73,7 @@ const button = (className, title, svg, onClick, label = title) => {
 };
 
 // "Copy text": the transcript with what it is on top (name, when, how long), ready to paste into a
-// chat with an AI. The old way if the clipboard API says no; the focus goes back where it was.
-const copy = async (text) => {
-    try {
-        await navigator.clipboard.writeText(text);
-    } catch {
-        const area = element('textarea', { value: text }), was = document.activeElement;
-        document.body.append(area);
-        area.select();
-        const done = document.execCommand('copy');
-        area.remove();
-        was?.focus();
-        if (!done) throw new Error('the clipboard said no');
-    }
-};
+// chat with an AI (`copy`: clipboard.js).
 const copyButton = (row) => {
     const b = button('badge', 'Copy text', icons.copy, async () => {
         await copy(`${row.name}\n${meta(row)}\n\n${await invoke('transcript_text', { path: row.path })}`);

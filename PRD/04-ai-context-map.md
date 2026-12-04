@@ -174,6 +174,9 @@ Sources/RecorderLogic/
   TranscriptExport.swift           «Export…»: расшифровка в Markdown, SRT или VTT — чистая функция от имени записи,
                                    строки под именем и текста .txt; те же байты, что у Windows (core/src/export.rs),
                                    образцы общие — Fixtures/export (export-test)
+  MeetingsSetup.swift              «Copy Setup Command» (Settings → Help): команда Claude Code, которая добавляет
+                                   программу как MCP-сервер; путь в кавычках (export-test). Windows —
+                                   core/src/meetings.rs (setup_command), ui/clipboard.js кладёт текст в буфер
   StoppedCall.swift                запись звонка остановлена вручную — помнится через перезапуск
   OldRecordings.swift              «Delete old recordings»: какие записи старше 7/14/30/90 дней (чистая функция, cleanup-test)
                                    приложения: программа звонка + когда его видели в последний раз, в

@@ -64,5 +64,11 @@ check(TranscriptExport.Format(fileExtension: "vtt") == .vtt, "vtt")
 check(TranscriptExport.Format(fileExtension: "md") == .markdown, "md")
 check(TranscriptExport.Format(fileExtension: "") == .markdown, "no extension is Markdown")
 
+// "Copy Setup Command" (MeetingsSetup): the path in quotes, what a shell reads inside them escaped.
+check(MeetingsSetup.claudeCommand(executable: "/Applications/Typed Up.app/Contents/MacOS/TypedUp")
+    == #"claude mcp add --scope user typedup -- "/Applications/Typed Up.app/Contents/MacOS/TypedUp" --mcp"#, "setup command, a space")
+check(MeetingsSetup.claudeCommand(executable: #"/a "b"/$c/`d`/e\f"#)
+    == #"claude mcp add --scope user typedup -- "/a \"b\"/\$c/\`d\`/e\\f" --mcp"#, "setup command, what a shell reads")
+
 print(failures == 0 ? "OK: \(checks) checks" : "\(failures) of \(checks) checks failed")
 exit(failures == 0 ? 0 : 1)
