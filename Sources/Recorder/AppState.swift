@@ -814,7 +814,7 @@ final class AppState {
         do {
             text = try String(contentsOf: store.transcriptURL(for: recording), encoding: .utf8)
         } catch {
-            return exportFailed(error)
+            return exportFailed(error, on: NSApp.keyWindow)
         }
         let panel = NSSavePanel()
         // The extension alone names the type. No type of ours is declared for .srt: that would change
@@ -823,16 +823,19 @@ final class AppState {
         panel.nameFieldStringValue = "\(recording.name).\(format.fileExtension)"
         panel.canCreateDirectories = true
 
+        // Taken now: once the panel is up as the window's sheet, the key window is the panel itself.
+        let window = NSApp.keyWindow
         let complete: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard response == .OK, let destination = panel.url else { return }
             let file = TranscriptExport.render(format, name: recording.name, heading: heading, text: text)
             do {
                 try Data(file.utf8).write(to: destination, options: .atomic)   // whole or not at all
             } catch {
-                self?.exportFailed(error)
+                panel.orderOut(nil)   // the alert is the window's next sheet, not the leaving panel's
+                self?.exportFailed(error, on: window)
             }
         }
-        if let window = NSApp.keyWindow {
+        if let window {
             panel.beginSheetModal(for: window, completionHandler: complete)
         } else {
             complete(panel.runModal())
@@ -840,10 +843,10 @@ final class AppState {
     }
 
     /// Said as macOS says a save that failed: its own alert, on the window. The log gets no names.
-    private func exportFailed(_ error: Error) {
+    private func exportFailed(_ error: Error, on window: NSWindow?) {
         Log.store.error("transcript export failed: \(error.logCode, privacy: .public) \(String(describing: error), privacy: .private)")
         let alert = NSAlert(error: error)
-        if let window = NSApp.keyWindow {
+        if let window {
             alert.beginSheetModal(for: window)
         } else {
             alert.runModal()
@@ -877,6 +880,9 @@ final class AppState {
     private(set) var importRefused = false
     /// Imports go one after another: the next file's name is looked for once this one is in the list.
     private var importing: Task<Void, Never>?
+    /// Batches of files being imported or waiting their turn: an update waits for them (a restart
+    /// would stop the import, and the file would never appear).
+    private(set) var importsRunning = 0
 
     /// The button by "Recent recordings": the open panel for audio and video.
     func chooseFilesToTranscribe() {
@@ -885,10 +891,16 @@ final class AppState {
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.prompt = "Transcribe"
-        // Not `runModal`: under a modal panel the timer that watches for calls stands still.
-        panel.begin { [weak self] response in
+        let chosen: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard response == .OK else { return }
             self?.importFiles(panel.urls)
+        }
+        // The window's sheet (one at a time, and it stays with the window). Never `runModal`: under a
+        // modal panel the timer that watches for calls stands still.
+        if let window = NSApp.keyWindow {
+            panel.beginSheetModal(for: window, completionHandler: chosen)
+        } else {
+            panel.begin(completionHandler: chosen)
         }
     }
 
@@ -898,7 +910,9 @@ final class AppState {
     func importFiles(_ files: [URL]) {
         guard !files.isEmpty else { return }
         let before = importing
+        importsRunning += 1
         importing = Task {
+            defer { importsRunning -= 1 }
             await before?.value
             importNote = files.count == 1 ? "Importing a file…" : "Importing \(files.count) files…"
             importRefused = false
@@ -1249,7 +1263,7 @@ final class AppState {
 
     /// "Restart to Update" may go ahead: nothing that cannot be picked up again is going on.
     /// (A transcript in progress is started over after the restart; a download resumes.)
-    var canRestartWhenAsked: Bool { !isRecording && !isMeetingActive }
+    var canRestartWhenAsked: Bool { !isRecording && !isMeetingActive && importsRunning == 0 }
 
     /// Finalize and save an in-progress recording before the app terminates.
     /// Synchronous (the writer is flushed and the file closed) so the `.m4a` is

@@ -258,7 +258,8 @@ private struct UpdateStatusRow: View {
 
     var body: some View {
         let line = Self.line(app.updater.status, lastChecked: app.updater.lastChecked,
-                             automatic: app.updater.automatic, canRestart: app.canRestartWhenAsked)
+                             automatic: app.updater.automatic, canRestart: app.canRestartWhenAsked,
+                             importing: app.importsRunning > 0)
         HStack {
             VStack(alignment: .leading, spacing: Layout.noteSpacing) {
                 Text(line.title)
@@ -298,7 +299,8 @@ private struct UpdateStatusRow: View {
         var button = Action.none
     }
 
-    static func line(_ status: Updater.Status, lastChecked: Date?, automatic: Bool, canRestart: Bool) -> Line {
+    static func line(_ status: Updater.Status, lastChecked: Date?, automatic: Bool, canRestart: Bool,
+                     importing: Bool = false) -> Line {
         let name = AppInfo.name
         let again = automatic ? " \(name) tries again by itself." : ""
         switch status {
@@ -319,7 +321,7 @@ private struct UpdateStatusRow: View {
         case .downloading(let version):
             return Line(title: "Downloading version \(version)…", working: true)
         case .ready(let version, let notes):
-            let when = !canRestart ? "It can be installed after the call."
+            let when = !canRestart ? (importing ? "It can be installed once the file is imported." : "It can be installed after the call.")
                 : automatic ? "It installs itself when you are away from the Mac, or now if you restart."
                 : "It is installed when you restart \(name) from here."
             return Line(title: "Version \(version) is ready", detail: [notes, when].compactMap { $0 }.joined(separator: " "),

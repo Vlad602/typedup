@@ -127,6 +127,8 @@ let running = null;
 
 const list = async () => {
     const listing = await invoke('recordings');
+    // What "Export…" said of a recording that is gone goes with it.
+    for (const path of [...exportSaid.keys()]) if (!listing.rows.some((row) => row.path === path)) exportSaid.delete(path);
     modelReady = listing.model_ready;
     document.getElementById('model-line').hidden = !listing.model;
     document.getElementById('model-text').textContent = listing.model ?? '';
@@ -157,7 +159,8 @@ const list = async () => {
     // The control that had the keyboard keeps it through the redraw.
     const focused = document.activeElement?.dataset.key;
     document.getElementById('list').replaceChildren(...groups);
-    if (focused) document.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+    // (Without scrolling: a list the person scrolled must not jump back to the control.)
+    if (focused) document.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
 };
 // Two changes close together give one look, and looks go one after another: an older answer never
 // paints over a newer one.

@@ -365,6 +365,7 @@ private struct RecordingRow: View {
                 Button(Self.exportTitle(format)) {
                     app.exportTranscript(recording, heading: "\(TimeFormat.dateString(recording.startedAt)) · \(TimeFormat.durationString(recording.duration))", as: format)
                 }
+                .disabled(!transcriptReady)   // each item too: a submenu's own "disabled" is not always heeded
             }
         } label: { Label("Export", systemImage: "square.and.arrow.up") }
             .disabled(!transcriptReady)
