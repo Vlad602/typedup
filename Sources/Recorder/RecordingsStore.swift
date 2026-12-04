@@ -287,6 +287,15 @@ final class RecordingsStore {
                           ownFileName: nil, in: folder)
     }
 
+    /// The name of a recording made from a file of the person's own ("Transcribe a file…"): the
+    /// file's name, made safe as a typed one is; " (2)", " (3)"… on collision, as `makeName`. In the
+    /// default folder: no call app gave this file, so no per-source rule applies.
+    func makeName(forImported file: URL, existingNames: [String]) -> String {
+        let typed = Self.sanitizeName(file.deletingPathExtension().lastPathComponent)
+        return uniqueName(base: typed.isEmpty ? "Recording" : typed,
+                          taken: Set(existingNames.map { $0.lowercased() }), ownFileName: nil, in: nil)
+    }
+
     /// Resolve a user-typed rename into a final, collision-free (name, fileName)
     /// pair without touching disk. Returns nil when the name is empty or unchanged.
     /// `otherNames` = names of every *other* recording (case-insensitive collision

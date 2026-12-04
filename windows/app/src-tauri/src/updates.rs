@@ -232,6 +232,9 @@ pub fn waits_for(app: &AppHandle) -> Option<&'static str> {
     if crate::detect::in_call(app) {
         return Some("It can be installed after the call.");
     }
+    if crate::import::busy() {
+        return Some("It can be installed once the file is imported.");
+    }
     crate::transcription::update_waits(app)
 }
 

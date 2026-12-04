@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use typedup_core::timeline::ticks_at;
 use windows::core::{GUID, HSTRING};
 use windows::Win32::Media::MediaFoundation::{
-    IMFMediaType, IMFSinkWriter, MFAudioFormat_AAC, MFAudioFormat_PCM, MFCreateMediaType, MFCreateMemoryBuffer,
+    IMFMediaType, IMFSample, IMFSinkWriter, MFAudioFormat_AAC, MFAudioFormat_PCM, MFCreateMediaType, MFCreateMemoryBuffer,
     MFCreateSample, MFCreateSinkWriterFromURL, MFMediaType_Audio, MF_MT_AUDIO_AVG_BYTES_PER_SECOND, MF_MT_AUDIO_BITS_PER_SAMPLE, MF_MT_AUDIO_BLOCK_ALIGNMENT,
     MF_MT_AUDIO_NUM_CHANNELS, MF_MT_AUDIO_SAMPLES_PER_SECOND, MF_MT_MAJOR_TYPE, MF_MT_SUBTYPE,
 };
@@ -58,20 +58,7 @@ impl Writer {
 
     /// One track's samples, from sample `at` on.
     fn put(&self, track: usize, samples: &[i16], at: i64) -> windows::core::Result<()> {
-        unsafe {
-            let bytes = (samples.len() * 2) as u32;
-            let buffer = MFCreateMemoryBuffer(bytes)?;
-            let mut data = std::ptr::null_mut();
-            buffer.Lock(&mut data, None, None)?;
-            std::ptr::copy_nonoverlapping(samples.as_ptr() as *const u8, data, bytes as usize);
-            buffer.Unlock()?;
-            buffer.SetCurrentLength(bytes)?;
-            let sample = MFCreateSample()?;
-            sample.AddBuffer(&buffer)?;
-            sample.SetSampleTime(ticks_at(at))?;
-            sample.SetSampleDuration(ticks_at(samples.len() as i64))?;
-            self.sink.WriteSample(self.streams[track], &sample)
-        }
+        unsafe { self.sink.WriteSample(self.streams[track], &sample(samples, at)?) }
     }
 
     /// Seconds in the file.
@@ -91,8 +78,24 @@ impl Writer {
     }
 }
 
+/// A block of sound for a sink's track, from sample `at` on.
+pub(crate) unsafe fn sample(samples: &[i16], at: i64) -> windows::core::Result<IMFSample> {
+    let bytes = (samples.len() * 2) as u32;
+    let buffer = MFCreateMemoryBuffer(bytes)?;
+    let mut data = std::ptr::null_mut();
+    buffer.Lock(&mut data, None, None)?;
+    std::ptr::copy_nonoverlapping(samples.as_ptr() as *const u8, data, bytes as usize);
+    buffer.Unlock()?;
+    buffer.SetCurrentLength(bytes)?;
+    let sample = MFCreateSample()?;
+    sample.AddBuffer(&buffer)?;
+    sample.SetSampleTime(ticks_at(at))?;
+    sample.SetSampleDuration(ticks_at(samples.len() as i64))?;
+    Ok(sample)
+}
+
 /// Mono 16-bit 48 kHz audio of the given kind.
-unsafe fn audio(subtype: &GUID, bytes_per_second: u32) -> windows::core::Result<IMFMediaType> {
+pub(crate) unsafe fn audio(subtype: &GUID, bytes_per_second: u32) -> windows::core::Result<IMFMediaType> {
     let t = MFCreateMediaType()?;
     t.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)?;
     t.SetGUID(&MF_MT_SUBTYPE, subtype)?;

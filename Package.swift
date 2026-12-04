@@ -102,6 +102,11 @@ let package = Package(
             name: "echo-remix",
             dependencies: ["RecorderAudio"]
         ),
+        // Checks of FileImport ("Transcribe a file…") on files of its own making; runs with Command Line Tools.
+        .executableTarget(
+            name: "import-test",
+            dependencies: ["RecorderAudio"]
+        ),
         .target(
             name: "RecordingDiarization",
             dependencies: [.product(name: "FluidAudio", package: "FluidAudio")]
@@ -140,6 +145,12 @@ let package = Package(
         // Checks for OldRecordings ("Delete old recordings"); runs with Command Line Tools.
         .executableTarget(
             name: "cleanup-test",
+            dependencies: ["RecorderLogic"]
+        ),
+        // Checks for TranscriptExport ("Export…") against Fixtures/export, the files Windows' checks
+        // read too; runs with Command Line Tools.
+        .executableTarget(
+            name: "export-test",
             dependencies: ["RecorderLogic"]
         ),
         // Model-free regression checks; runs with Command Line Tools, no XCTest.

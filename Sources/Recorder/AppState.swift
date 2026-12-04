@@ -2,8 +2,11 @@ import Foundation
 import Observation
 import AppKit
 import ScreenCaptureKit
+import UniformTypeIdentifiers
 import RecorderTranscription
 import RecorderLogic
+import RecorderAudio
+import UniformTypeIdentifiers
 
 /// Whether the current recording is capturing the screen. Once it leaves `.off`
 /// (first enable), the video file spans the rest of the recording: `.capturing`
@@ -803,6 +806,49 @@ final class AppState {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString("\(heading)\n\n\(text)", forType: .string)
     }
+
+    /// «Export»: the transcript as Markdown, SRT or VTT (`TranscriptExport`), where the save panel
+    /// says. `heading`: the line «Copy text» puts under the name.
+    func exportTranscript(_ recording: Recording, heading: String, as format: TranscriptExport.Format) {
+        let text: String
+        do {
+            text = try String(contentsOf: store.transcriptURL(for: recording), encoding: .utf8)
+        } catch {
+            return exportFailed(error)
+        }
+        let panel = NSSavePanel()
+        // The extension alone names the type. No type of ours is declared for .srt: that would change
+        // how this Mac treats every .srt file.
+        panel.allowedContentTypes = [UTType(filenameExtension: format.fileExtension, conformingTo: .plainText) ?? .plainText]
+        panel.nameFieldStringValue = "\(recording.name).\(format.fileExtension)"
+        panel.canCreateDirectories = true
+
+        let complete: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard response == .OK, let destination = panel.url else { return }
+            let file = TranscriptExport.render(format, name: recording.name, heading: heading, text: text)
+            do {
+                try Data(file.utf8).write(to: destination, options: .atomic)   // whole or not at all
+            } catch {
+                self?.exportFailed(error)
+            }
+        }
+        if let window = NSApp.keyWindow {
+            panel.beginSheetModal(for: window, completionHandler: complete)
+        } else {
+            complete(panel.runModal())
+        }
+    }
+
+    /// Said as macOS says a save that failed: its own alert, on the window. The log gets no names.
+    private func exportFailed(_ error: Error) {
+        Log.store.error("transcript export failed: \(error.logCode, privacy: .public) \(String(describing: error), privacy: .private)")
+        let alert = NSAlert(error: error)
+        if let window = NSApp.keyWindow {
+            alert.beginSheetModal(for: window)
+        } else {
+            alert.runModal()
+        }
+    }
     func openTranscript(_ recording: Recording) { store.openTranscript(recording) }
 
     /// Re-queue a recording for transcription (used for "Transcribe now" / retry).
@@ -821,6 +867,81 @@ final class AppState {
             saveList(recordings)
         }
         retryTranscript(recording)
+    }
+
+    // MARK: - Transcribe a file
+
+    /// The line under "Recent recordings" about files being imported: "Importing a file…" while it
+    /// goes, then what could not be read (`importRefused`; that goes by itself after a while).
+    private(set) var importNote: String?
+    private(set) var importRefused = false
+    /// Imports go one after another: the next file's name is looked for once this one is in the list.
+    private var importing: Task<Void, Never>?
+
+    /// The button by "Recent recordings": the open panel for audio and video.
+    func chooseFilesToTranscribe() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.audio, .movie]
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.prompt = "Transcribe"
+        // Not `runModal`: under a modal panel the timer that watches for calls stands still.
+        panel.begin { [weak self] response in
+            guard response == .OK else { return }
+            self?.importFiles(panel.urls)
+        }
+    }
+
+    /// Files picked or dropped on the window: the sound of each becomes a recording in the default
+    /// folder, named after the file and dated now, and is queued for transcription, "Transcribe
+    /// automatically" on or off (the person asked for this one). The file itself is left as it is.
+    func importFiles(_ files: [URL]) {
+        guard !files.isEmpty else { return }
+        let before = importing
+        importing = Task {
+            await before?.value
+            importNote = files.count == 1 ? "Importing a file…" : "Importing \(files.count) files…"
+            importRefused = false
+            var refused = 0
+            for file in files {
+                let name = store.makeName(forImported: file, existingNames: recordings.map(\.name))
+                let fileName = name + ".m4a"
+                do {
+                    let seconds = try await FileImport.audio(of: file, to: store.url(forFileName: fileName))
+                    // "Transcribe" as good as clicked: a quit before its turn queues it at the next launch.
+                    let recording = Recording(name: name, fileName: fileName, startedAt: Date(),
+                                              duration: seconds, transcribeWhenAsked: false)
+                    var updated = recordings
+                    updated.insert(recording, at: 0)
+                    recordings = updated
+                    saveList(updated)
+                    retryTranscript(recording)
+                    Log.store.notice("a file imported: id=\(recording.id.uuidString, privacy: .public), \(Int(seconds))s, queued for transcription")
+                } catch {
+                    refused += 1
+                    Log.store.error("a file could not be imported: \(error.logCode, privacy: .public) \(String(describing: error), privacy: .private)")
+                }
+            }
+            importNote = Self.importRefusedText(refused, of: files.count)
+            importRefused = importNote != nil
+            // (A task of its own: the next import does not wait for the line to go.)
+            if let said = importNote {
+                Task {
+                    try? await Task.sleep(for: .seconds(10))
+                    if importNote == said { importNote = nil }
+                }
+            }
+        }
+    }
+
+    /// What the window says of the files that could not be read; nil when all could.
+    static func importRefusedText(_ refused: Int, of count: Int) -> String? {
+        let needs = "\(AppInfo.name) needs audio or video with sound in it."
+        switch refused {
+        case 0: return nil
+        case 1 where count == 1: return "That file could not be read. \(needs)"
+        default: return "\(refused) of \(count) files could not be read. \(needs)"
+        }
     }
 
     // MARK: - Setup: permissions and speech models

@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import RecorderTranscription
+import RecorderLogic
 
 struct RecordingsListView: View {
     @Environment(AppState.self) private var app
@@ -44,12 +45,27 @@ struct RecordingsListView: View {
                     .font(.headline)
                 Spacer()
                 Button {
+                    app.chooseFilesToTranscribe()
+                } label: {
+                    Image(systemName: "doc.badge.plus")
+                }
+                .buttonStyle(.borderless)
+                .help("Transcribe a file…")
+                .accessibilityLabel("Transcribe a file…")
+                Button {
                     app.openRecordingsFolder()
                 } label: {
                     Image(systemName: "folder")
                 }
                 .buttonStyle(.borderless)
                 .help("Open recordings folder")
+            }
+
+            if let note = app.importNote {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(app.importRefused ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if app.recordings.isEmpty {
@@ -343,6 +359,15 @@ private struct RecordingRow: View {
             app.copyTranscript(recording, heading: "\(recording.name)\n\(TimeFormat.dateString(recording.startedAt)) · \(TimeFormat.durationString(recording.duration))")
         } label: { Label("Copy text", systemImage: "doc.on.doc") }
             .disabled(!transcriptReady)
+        // A submenu, as "Export" is in Mac apps: the save panel then needs no format menu of its own.
+        Menu {
+            ForEach(TranscriptExport.Format.allCases, id: \.self) { format in
+                Button(Self.exportTitle(format)) {
+                    app.exportTranscript(recording, heading: "\(TimeFormat.dateString(recording.startedAt)) · \(TimeFormat.durationString(recording.duration))", as: format)
+                }
+            }
+        } label: { Label("Export", systemImage: "square.and.arrow.up") }
+            .disabled(!transcriptReady)
         if app.transcriptStatus(for: recording) == .none {
             Button { app.transcribe(recording) } label: { Label("Transcribe", systemImage: "plus.bubble") }
         }
@@ -392,6 +417,15 @@ private struct RecordingRow: View {
         cancelHovered = false
         isPendingDelete = false
         ringProgress = 0
+    }
+
+    /// The formats of "Export", named as Windows' save dialog names them.
+    static func exportTitle(_ format: TranscriptExport.Format) -> String {
+        switch format {
+        case .markdown: "Markdown…"
+        case .srt: "SubRip subtitles…"
+        case .vtt: "WebVTT subtitles…"
+        }
     }
 }
 
