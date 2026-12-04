@@ -115,8 +115,16 @@ pub fn add(app: &AppHandle, audio: PathBuf) {
 /// "Retry" on a failed one, or "Transcribe" on one left for it.
 pub fn retry(app: &AppHandle, audio: &Path) {
     let failed = app.state::<Queue>().state.lock().unwrap().failed.remove(audio);
-    if enqueue(app, audio) {
+    if ask(app, audio) {
         log::info!("[transcribe] {} pressed", if failed { "Retry" } else { "Transcribe" });
+    }
+}
+
+/// The person asked for this one (a click on its row, or a file of their own, `import.rs`): queued,
+/// "Transcribe automatically" on or off. False: there already, going or done.
+pub fn ask(app: &AppHandle, audio: &Path) -> bool {
+    let asked = enqueue(app, audio);
+    if asked {
         // Kept, so a quit before its turn queues it at the next start, the switch on or off.
         let _ = crate::settings::update(app, |s| {
             s.transcribe_when_asked.retain(|p| p != audio);
@@ -125,6 +133,7 @@ pub fn retry(app: &AppHandle, audio: &Path) {
             }
         });
     }
+    asked
 }
 
 /// Into the queue, unless it is there already, going or done (a double click, or "Transcribe" in the
