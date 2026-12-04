@@ -147,15 +147,34 @@ jobs:
           # The app's own folders, on a machine where it never ran: nothing, and no error.
           $none = (& $exe --meetings list | Out-String).Trim()
           if ($LASTEXITCODE -ne 0 -or $none -ne 'No meetings.') { throw "--meetings list without recordings: $LASTEXITCODE $none" }
-          $got = @(@(
-            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}',
-            '{"jsonrpc":"2.0","method":"notifications/initialized"}',
-            '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"search_transcripts","arguments":{"query":"tuesday SEND"}}}',
-            'not json'
-          ) | & $exe --mcp --data $data)
-          $got
-          if ($LASTEXITCODE -ne 0 -or $got.Count -ne 3) { throw "--mcp: ended with $LASTEXITCODE after $($got.Count) answers" }
-          $first, $found, $bad = $got | ForEach-Object { $_ | ConvertFrom-Json }
+          # As an MCP client holds it: pipes, a line there and a line back while its input stays open.
+          $start = [System.Diagnostics.ProcessStartInfo]::new($exe)
+          '--mcp', '--data', $data | ForEach-Object { $start.ArgumentList.Add($_) }
+          $start.UseShellExecute = $false
+          $start.RedirectStandardInput = $true
+          $start.RedirectStandardOutput = $true
+          $start.StandardInputEncoding = [System.Text.UTF8Encoding]::new($false)
+          $start.StandardOutputEncoding = [System.Text.UTF8Encoding]::new($false)
+          $server = [System.Diagnostics.Process]::Start($start)
+          $say = { param($line) $server.StandardInput.WriteLine($line); $server.StandardInput.Flush() }
+          $hear = {
+            $line = $server.StandardOutput.ReadLine()
+            if ($null -eq $line) { throw '--mcp: no answer' }
+            Write-Host $line
+            $line | ConvertFrom-Json
+          }
+          & $say '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'
+          $first = & $hear
+          & $say '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+          & $say '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"search_transcripts","arguments":{"query":"tuesday SEND"}}}'
+          $found = & $hear
+          & $say 'not json'
+          $bad = & $hear
+          # It leaves when the client closes its input, having said nothing but its answers.
+          $server.StandardInput.Close()
+          if (-not $server.WaitForExit(10000)) { $server.Kill(); throw '--mcp: still there after its input closed' }
+          $more = $server.StandardOutput.ReadToEnd()
+          if ($server.ExitCode -ne 0 -or $more) { throw "--mcp: ended with $($server.ExitCode); said besides its answers: $more" }
           $version = (Get-Content windows\app\src-tauri\tauri.conf.json -Raw | ConvertFrom-Json).version
           if ($first.result.serverInfo.name -ne 'typedup' -or $first.result.serverInfo.version -ne $version -or $first.result.protocolVersion -ne '2025-06-18') { throw '--mcp: initialize' }
           if ($found.result.isError -or $found.result.content[0].text -notmatch 'Weekly sync\nSpeaker 2 \[00:12\]: Send it on Tuesday\.$') { throw '--mcp: search_transcripts' }
