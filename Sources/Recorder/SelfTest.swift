@@ -111,6 +111,12 @@ enum SelfTest {
                     TranscriptOptionsRows(autoTranscribe: .constant(false), deleteAfterDays: .constant(7), dueNow: 3)
                 }
             }.formStyle(.grouped).frame(width: 520))),
+            // Settings → Recording with the microphone test going on (no microphone is opened).
+            ("microphone-test", AnyView(Form {
+                Section("Recording") {
+                    MicrophoneTestRow(test: MicrophoneTest(shownAt: 0.6), toggle: {})
+                }
+            }.formStyle(.grouped).frame(width: 520))),
             ("acknowledgements", AnyView(LicensesView())),
             ("welcome", AnyView(SetupView())),
             // The status card of the main window, at the width it has there, and the key-entry sheet.

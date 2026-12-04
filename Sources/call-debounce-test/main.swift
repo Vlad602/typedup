@@ -4,7 +4,7 @@ import RecorderLogic
 
 // Regression checks for CallDebouncer: scripted call activity on a fake clock, polled every
 // 1.5 s like MeetingMonitor — and, at the end, for StoppedCall: a recording stopped by hand through
-// a restart of the app. No audio, no timers, no test framework (runs with Command Line Tools):
+// a restart of the app; and for MicLevel: what the microphone test's meter shows. No audio, no timers, no test framework (runs with Command Line Tools):
 //   swift run -c release call-debounce-test
 var failures = 0
 var checks = 0
@@ -135,6 +135,24 @@ test("the stop is kept in the settings and forgotten on request") {
     check(StoppedCall(in: defaults)?.seen == later.seen, "the time it was last seen moves on")
     StoppedCall.forget(in: defaults)
     check(StoppedCall(in: defaults) == nil, "forgotten")
+}
+
+// MicLevel: the meter of Settings' microphone "Test", on the scale the Windows app uses.
+do {
+    check(MicLevel.meter(peak: 0) == 0, "silence: an empty meter")
+    check(MicLevel.meter(peak: 0.0005) == 0, "below -60 dB: empty")
+    check(MicLevel.meter(peak: 1) == 1, "full scale: full")
+    check(MicLevel.meter(peak: 4) == 1, "over full scale: still full")
+    check(abs(MicLevel.meter(peak: 0.01) - 1.0 / 3) < 0.001, "-40 dB: a third")
+
+    func peak<T>(_ samples: [T], float: Bool) -> Float? {
+        samples.withUnsafeBytes { MicLevel.peak($0, float: float, bytesPerSample: MemoryLayout<T>.size) }
+    }
+    check(peak([Float(0.1), -0.5, 0.25, .nan], float: true) == 0.5, "float samples: the loudest, either sign")
+    check(peak([Int16(100), .min, 5], float: false) == 1, "16-bit samples: the most negative is full scale")
+    check(peak([Int32(1 << 30), -5], float: false) == 0.5, "32-bit samples")
+    check(peak([Float](), float: true) == 0, "no samples: silence")
+    check(peak([Double(0.5)], float: true) == nil, "a format not read: said so, not shown as silence")
 }
 
 print("\(checks) checks, \(failures) failures")
