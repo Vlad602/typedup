@@ -153,6 +153,12 @@ let package = Package(
             name: "export-test",
             dependencies: ["RecorderLogic"]
         ),
+        // Checks for RepeatedWords (a word Whisper repeats over noise) against Fixtures/repeated-words,
+        // the files Windows' checks read too; runs with Command Line Tools.
+        .executableTarget(
+            name: "repeats-test",
+            dependencies: ["RecorderLogic"]
+        ),
         // Model-free regression checks; runs with Command Line Tools, no XCTest.
         .executableTarget(
             name: "diarization-state-test",

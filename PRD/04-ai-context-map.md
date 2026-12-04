@@ -168,6 +168,10 @@ Sources/RecorderLogic/
   TranscriptExport.swift           «Export…»: расшифровка в Markdown, SRT или VTT — чистая функция от имени записи,
                                    строки под именем и текста .txt; те же байты, что у Windows (core/src/export.rs),
                                    образцы общие — Fixtures/export (export-test)
+  RepeatedWords.swift              слово, которое Whisper повторяет на шуме («и и и и и и»): из 4+ подряд остаётся
+                                   первое, так же фраза в 2–3 слова; чистая функция от текстов слов, зовётся в
+                                   Transcriber.asrWords до сборки реплик; то же, что у Windows (core/src/repeats.rs),
+                                   случаи общие — Fixtures/repeated-words (repeats-test)
   StoppedCall.swift                запись звонка остановлена вручную — помнится через перезапуск
   OldRecordings.swift              «Delete old recordings»: какие записи старше 7/14/30/90 дней (чистая функция, cleanup-test)
                                    приложения: программа звонка + когда его видели в последний раз, в
@@ -215,6 +219,10 @@ Fixtures/export/                 образцы «Export…»: <случай>.tx
                                  Их читают обе проверки (export-test и cargo test -p typedup-core); сверка побайтная,
                                  поэтому .gitattributes не даёт Windows менять в них концы строк. Новый случай —
                                  четыре файла и его имя в обоих списках
+Sources/repeats-test/main.swift  проверки RepeatedWords по случаям Fixtures/repeated-words (swift run repeats-test)
+Fixtures/repeated-words/         случаи повторов: <случай>.txt (слова стороны, строка — «время<Tab>слово») и
+                                 <случай>.kept.txt (что должно остаться, в том же виде). Читают обе проверки
+                                 (repeats-test и cargo test -p typedup-core). Новый случай — два файла и имя в обоих списках
 Sources/RecorderTranscription/     таргет расшифровки (общий для приложения и transcript-test)
   Transcriber.swift                public actor: WhisperKit (ASR) + FluidAudio DiarizerManager. 3 дорожки →
                                    по сторонам (transcribeBySide), иначе декод→ASR→диаризация→склейка по
@@ -369,6 +377,8 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      только с именем приложения (old_recordings → folders::app_named)
     src/export.rs                    «Export…»: расшифровка в Markdown, SRT или VTT (= TranscriptExport, те же
                                      байты; образцы — Fixtures/export), формат — по расширению выбранного файла
+    src/repeats.rs                   повтор слова на шуме: из 4+ одинаковых подряд остаётся первое (= RepeatedWords,
+                                     случаи — Fixtures/repeated-words); worker зовёт для слов стороны до side_lines
     src/sources.rs                   реестр источников (id и порядок Мака, имена exe), семья — по цепочке
                                      родителей, звонок = вход И выход у семьи
     src/transcript.rs                «кто что сказал» и текст .txt (= TranscriptCombiner, формат слово в слово)
