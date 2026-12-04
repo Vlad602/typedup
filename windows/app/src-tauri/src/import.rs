@@ -61,7 +61,7 @@ pub fn import(app: &AppHandle, files: Vec<PathBuf>) {
     }
     let app = app.clone();
     std::thread::spawn(move || {
-        let one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let _ = app.emit("settings-changed", ()); // an open Settings says the update waits for the import
         let count = files.len();
         tell(&app, if count == 1 { "Importing a file…".to_string() } else { format!("Importing {count} files…") }, false);
@@ -82,7 +82,7 @@ pub fn import(app: &AppHandle, files: Vec<PathBuf>) {
             }
         }
         tell(&app, refused(failed, count), true);
-        drop(one);
+        drop(turn);
         let _ = app.emit("settings-changed", ()); // …and that it no longer does
     });
 }
