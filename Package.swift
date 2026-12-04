@@ -142,6 +142,12 @@ let package = Package(
             name: "cleanup-test",
             dependencies: ["RecorderLogic"]
         ),
+        // Checks for TranscriptExport ("Export…") against Fixtures/export, the files Windows' checks
+        // read too; runs with Command Line Tools.
+        .executableTarget(
+            name: "export-test",
+            dependencies: ["RecorderLogic"]
+        ),
         // Model-free regression checks; runs with Command Line Tools, no XCTest.
         .executableTarget(
             name: "diarization-state-test",

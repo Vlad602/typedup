@@ -343,6 +343,10 @@ private struct RecordingRow: View {
             app.copyTranscript(recording, heading: "\(recording.name)\n\(Self.dateString(recording.startedAt)) · \(Self.durationString(recording.duration))")
         } label: { Label("Copy text", systemImage: "doc.on.doc") }
             .disabled(!transcriptReady)
+        Button {
+            app.exportTranscript(recording, heading: "\(Self.dateString(recording.startedAt)) · \(Self.durationString(recording.duration))")
+        } label: { Label("Export…", systemImage: "square.and.arrow.up") }
+            .disabled(!transcriptReady)
         if app.transcriptStatus(for: recording) == .none {
             Button { app.transcribe(recording) } label: { Label("Transcribe", systemImage: "plus.bubble") }
         }

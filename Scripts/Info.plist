@@ -32,5 +32,26 @@
     <string>Typed Up records your microphone during calls (Slack, Zoom, Teams, Google Meet and others) so your side of the conversation is in the recording. Everything stays on this Mac.</string>
     <key>NSAudioCaptureUsageDescription</key>
     <string>Typed Up records the sound your Mac plays during calls (Slack, Zoom, Teams, Google Meet and others) so the other people’s side of the conversation is in the recording. Your screen is not recorded. Everything stays on this Mac.</string>
+    <!-- "Export…": macOS has no name of its own for .srt, and the save panel's format menu shows the type's name. -->
+    <key>UTImportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>app.typedup.subrip</string>
+            <key>UTTypeDescription</key>
+            <string>SubRip subtitles</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.plain-text</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>srt</string>
+                </array>
+            </dict>
+        </dict>
+    </array>
 </dict>
 </plist>
