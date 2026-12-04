@@ -20,6 +20,9 @@ async function draw() {
     if (m.percent === null) $('model-progress').removeAttribute('value'); else $('model-progress').value = m.percent;
     $('model-retry').hidden = !m.failed;
     $('auto-transcribe').checked = s.auto_transcribe;
+    // No such switch in a build that never runs on a graphics card (Arm64).
+    $('built-in-graphics-row').hidden = s.built_in_graphics === null;
+    $('built-in-graphics').checked = s.built_in_graphics === true;
     // The saved words, unless something newer was typed or saved meanwhile, or is being typed now.
     if (changes === seen && typing === null && document.activeElement !== $('vocabulary')) $('vocabulary').value = s.vocabulary;
     const days = s.delete_after_days;
@@ -58,6 +61,8 @@ $('use-default').addEventListener('click', () => folderChange('use_default_folde
 $('model-retry').addEventListener('click', () => invoke('retry_model'));
 $('auto-transcribe').addEventListener('change', (e) =>
     invoke('set_auto_transcribe', { on: e.target.checked }).finally(draw));
+$('built-in-graphics').addEventListener('change', (e) =>
+    invoke('set_built_in_graphics', { on: e.target.checked }).finally(draw));
 // "Vocabulary": saved a moment after each pause in typing, and at once on leaving the field or the window
 // (its timer goes with the window). `changes` keeps a redraw that began earlier from putting old words back.
 let typing = null, changes = 0;

@@ -89,6 +89,7 @@ fn text(app: &AppHandle) -> String {
         ("Open at login", yes(app.autolaunch().is_enabled().unwrap_or(false))),
         ("Auto-capture", yes(saved.auto_capture)),
         ("Update automatically", yes(saved.update_automatically)),
+        ("Use built-in graphics", yes(saved.built_in_graphics)),
         ("Recordings folder", where_),
         ("Recordings", format!("{} (.m4a), {} transcripts (.txt)", count("m4a"), count("txt"))),
     ]);

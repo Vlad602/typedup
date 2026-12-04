@@ -38,6 +38,9 @@ pub struct Saved {
     pub trashed: Vec<typedup_core::cleanup::Trashed>,
     /// "Vocabulary": names and terms as typed, given to Whisper as its prompt (`sides::prompt`).
     pub vocabulary: String,
+    /// "Use built-in graphics": speech recognition may run on graphics built into the processor when
+    /// there is no separate card (`worker.rs`). Off until switched on: not measured on enough computers.
+    pub built_in_graphics: bool,
 }
 
 impl Default for Saved {
@@ -54,6 +57,7 @@ impl Default for Saved {
             delete_after_days: None,
             trashed: Vec::new(),
             vocabulary: String::new(),
+            built_in_graphics: false,
         }
     }
 }
@@ -139,6 +143,8 @@ pub struct View {
     /// How many recordings are that old now (0 while off).
     delete_due_now: usize,
     vocabulary: String,
+    /// "Use built-in graphics"; none in a build that never runs on a graphics card (Arm64): no switch.
+    built_in_graphics: Option<bool>,
 }
 
 #[tauri::command]
@@ -157,6 +163,7 @@ pub fn settings(app: AppHandle) -> View {
         delete_after_days: saved.delete_after_days,
         delete_due_now: crate::cleanup::due(&app).len(),
         vocabulary: saved.vocabulary,
+        built_in_graphics: cfg!(target_arch = "x86_64").then_some(saved.built_in_graphics),
     }
 }
 
@@ -172,6 +179,13 @@ pub fn set_auto_transcribe(app: AppHandle, on: bool) -> Result<(), String> {
 pub fn set_vocabulary(app: AppHandle, text: String) -> Result<(), String> {
     log::info!("[settings] vocabulary: {} words", typedup_core::sides::prompt(&text).split(", ").filter(|w| !w.is_empty()).count());
     update(&app, |s| s.vocabulary = text)
+}
+
+/// "Use built-in graphics": for transcriptions that start from now on.
+#[tauri::command]
+pub fn set_built_in_graphics(app: AppHandle, on: bool) -> Result<(), String> {
+    log::info!("[settings] use built-in graphics: {on}");
+    update(&app, |s| s.built_in_graphics = on)
 }
 
 /// "Delete old recordings": none = off, otherwise one of the ages offered (`typedup_core::cleanup::AGES`).
