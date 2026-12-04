@@ -9,6 +9,7 @@ pub mod export;
 pub mod folders;
 pub mod graphics;
 pub mod level;
+pub mod meetings;
 pub mod mp4;
 pub mod progress;
 pub mod sides;

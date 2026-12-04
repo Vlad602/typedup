@@ -192,6 +192,77 @@ Privacy & Security → Open Anyway, дальше оно обновляется �
 путей в логах нет (`<private>`). Отправить лог вместе со сводкой и отчётами о падениях — Settings →
 Help → **Save…**: искать файлы самому не нужно.
 
+## Claude, Cursor and other MCP clients
+
+Записи можно дать Claude, Cursor и любой программе, которая говорит по MCP: список встреч, текст
+расшифровки, поиск по расшифровкам. Ставить ничего не нужно: это режим самой программы Typed Up
+(`--mcp`). Он только читает и в сеть не ходит; приложению при этом работать не обязательно.
+
+Программа: на Маке `/Applications/Typed Up.app/Contents/MacOS/TypedUp`, на Windows
+`%LOCALAPPDATA%\Typed Up\typedup.exe`.
+
+**Claude Code:**
+
+```bash
+claude mcp add --scope user typedup -- "/Applications/Typed Up.app/Contents/MacOS/TypedUp" --mcp     # Mac
+claude mcp add --scope user typedup -- "$env:LOCALAPPDATA\Typed Up\typedup.exe" --mcp                # Windows, PowerShell
+```
+
+`--scope user` добавляет сервер для всех ваших проектов; без него он добавится только для папки, в
+которой запущена команда. Windows: если PowerShell проглотил `--` и команда не прошла, добавьте сервер
+тем же JSON, что ниже (`claude mcp add-json --scope user typedup '<JSON сервера>'` или файл настроек).
+
+**Claude Desktop** (Settings → Developer → Edit Config, файл `claude_desktop_config.json`) и **Cursor**
+(`~/.cursor/mcp.json`) берут одно и то же. Мак:
+
+```json
+{
+  "mcpServers": {
+    "typedup": {
+      "command": "/Applications/Typed Up.app/Contents/MacOS/TypedUp",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+Windows (в JSON путь пишется целиком, `%LOCALAPPDATA%` там не раскрывается; `<you>` — имя пользователя):
+
+```json
+{
+  "mcpServers": {
+    "typedup": {
+      "command": "C:\\Users\\<you>\\AppData\\Local\\Typed Up\\typedup.exe",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+Инструменты: `list_meetings` (встречи, новые сверху), `get_transcript` (расшифровка по id из списка),
+`search_transcripts` (реплики, где есть все слова запроса).
+
+То же в терминале:
+
+```bash
+"/Applications/Typed Up.app/Contents/MacOS/TypedUp" --meetings list
+"/Applications/Typed Up.app/Contents/MacOS/TypedUp" --meetings text <id>
+"/Applications/Typed Up.app/Contents/MacOS/TypedUp" --meetings search budget tuesday
+& "$env:LOCALAPPDATA\Typed Up\typedup.exe" --meetings list | more     # Windows, PowerShell
+```
+
+На Windows у программы нет своего окна консоли: с `| more` терминал дожидается текста, без него
+текст может появиться уже после приглашения.
+
+**После обновления Typed Up.** Windows: установщик обновления завершает все запущенные `typedup.exe`,
+и работающий сервер `--mcp` тоже. Клиент должен запустить его заново: переподключите сервер или
+перезапустите клиент. Мак: обновление сервер не трогает, он работает на прежней версии, пока клиент
+не запустит его заново.
+
+**Конфиденциальность.** Записи и расшифровки приложение никуда не отправляет. В сеть оно ходит только
+за тем, что перечислено на сайте: за моделями и за списком версий. Программа, которую вы
+подключили, читает расшифровки, которые вы у неё просите, и может отправить их своей модели.
+
 ## Структура
 
 ```

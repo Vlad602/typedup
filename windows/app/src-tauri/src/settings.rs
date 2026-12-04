@@ -74,7 +74,11 @@ pub fn load(app: &AppHandle) -> Saved {
 /// What was saved; the defaults only when there is no file yet. A file that is there but does not read
 /// (held a moment by an antivirus, say) is an error, not the defaults.
 fn read(app: &AppHandle) -> Result<Saved, String> {
-    let p = path(app).map_err(|e| e.to_string())?;
+    read_at(&path(app).map_err(|e| e.to_string())?)
+}
+
+/// The same from a settings file found without the app (`meetings.rs`).
+pub fn read_at(p: &Path) -> Result<Saved, String> {
     match std::fs::read(p) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Saved::default()),
         Err(e) => Err(e.to_string()),
