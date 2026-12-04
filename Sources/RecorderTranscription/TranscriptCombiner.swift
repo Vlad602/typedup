@@ -1,4 +1,5 @@
 import Foundation
+import RecorderLogic
 
 /// One ASR word (or, as a fallback, a whole Whisper segment) with its time span.
 /// `text` keeps Whisper's own spacing/punctuation (words usually carry a leading
@@ -54,6 +55,7 @@ enum TranscriptCombiner {
                          speaker: assignSpeaker(start: $0.start, end: $0.end, turns: turns))
         }
         realign(&assigned)
+        dropRepeats(&assigned)
         return mergeIntoTurns(assigned)
     }
 
@@ -66,6 +68,7 @@ enum TranscriptCombiner {
             AssignedWord(text: $0.text, start: $0.start, end: $0.end, speaker: $1)
         }
         realign(&assigned)
+        dropRepeats(&assigned)
         var lines: [SpeakerLine] = []
         var lastEnd = -Double.greatestFiniteMagnitude
         for w in assigned {
@@ -123,6 +126,20 @@ enum TranscriptCombiner {
     }
 
     // MARK: - Step 1: max-overlap assignment
+
+    /// A word Whisper repeats over noise ("и и и и и и"): the first stays (`RepeatedWords`). Here,
+    /// once every word has its voice: the same word said by several people in turn is speech.
+    private static func dropRepeats(_ words: inout [AssignedWord]) {
+        let kept = RepeatedWords.drop(words.map { ($0.text, $0.start, $0.end) }, voices: words.map(\.speaker))
+        guard kept.count < words.count else { return }
+        let dropped = words.count - kept.count
+        Log.transcribe.notice("\(dropped) repeated word(s) dropped")
+        words = kept.map {
+            var word = words[$0.index]
+            word.text = $0.text
+            return word
+        }
+    }
 
     private static func overlap(_ aStart: Double, _ aEnd: Double, _ bStart: Double, _ bEnd: Double) -> Double {
         max(0, min(aEnd, bEnd) - max(aStart, bStart))

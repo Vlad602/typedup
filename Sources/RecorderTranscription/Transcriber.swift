@@ -462,14 +462,7 @@ public actor Transcriber {
                 }
             }
         }
-        // A word Whisper repeats over noise ("и и и и и и"): the first stays (`RepeatedWords`).
-        let kept = RepeatedWords.drop(words.map(\.text)).map {
-            WordToken(text: $0.text, start: words[$0.index].start, end: words[$0.index].end)
-        }
-        if kept.count < words.count {
-            Log.transcribe.notice("asr: \(words.count - kept.count) repeated word(s) dropped")
-        }
-        return (kept, dropped)
+        return (words, dropped)
     }
 
     // MARK: - Language resolution
