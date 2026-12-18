@@ -778,6 +778,7 @@ final class AppState {
 
     /// Status sink called by the background queue (hops here onto the main actor).
     func applyTranscriptStatus(_ id: UUID, _ status: TranscriptStatus) {
+        guard recordings.contains(where: { $0.id == id }) else { return }   // deleted meanwhile
         transcriptStatus[id] = status
         if case .done = status,
            let idx = recordings.firstIndex(where: { $0.id == id }),

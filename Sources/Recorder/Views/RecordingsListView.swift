@@ -524,8 +524,7 @@ private struct TranscriptBadge: View {
         .onHover { hovered = $0 }
         .onDisappear { hovered = false }
         .help("\(state). Click to stop.")
-        .accessibilityLabel("Stop transcribing")
-        .accessibilityValue(state)
+        .accessibilityLabel("\(state). Stop transcribing")
     }
 }
 

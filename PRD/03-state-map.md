@@ -177,6 +177,7 @@ UI на английском (см. решение #24). Значения `statu
 | queued → running | очередь дошла до задачи **и подготовка моделей закончилась** (`ModelSetup.run()`, §9) | декод 16 кГц → WhisperKit (ASR) + FluidAudio (диаризация), спиннер. Пока модели качаются, задача остаётся `queued` («Waiting for speech recognition to be ready») |
 | running → done | `.txt` записан | пишется `Transcripts/<basename>.txt`, `recording.transcribedAt = now` (persist), бейдж 💬 |
 | running → failed | ошибка (моделей нет: подготовка не удалась, например без сети; сбой движка) | бейдж ⚠️, в меню «retry»; когда подготовка моделей после неудачи всё же удалась — ставится заново сама |
+| queued / running → none | **Stop transcribing**: клик по значку, на Маке и «⋯» (`TranscriptionQueue.stop`; Windows — `transcription::stop`) | из очереди или процесс убит; `transcribeWhenAsked = true`, сама не начнётся; статус ставит очередь, не строка: иначе опоздавший `running` остался бы навсегда |
 | done (если `.txt` уже есть) | повторный enqueue | пропуск (идемпотентность) |
 
 - **Транзиентность:** `queued`/`running` живут только в памяти текущей сессии. После перезапуска
@@ -184,7 +185,8 @@ UI на английском (см. решение #24). Значения `statu
   → `done`, иначе backfill снова поставит в очередь (если `autoTranscribe` включён и запись не
   `transcribeWhenAsked`; иначе — `none` с кнопкой **Transcribe**).
 - **Windows** — то же: `transcription::State` держит `queued` (отправлено, не взято), `running`,
-  `failed`; строка без `.txt` и вне этих множеств — `none` (кнопка Transcribe). `add` при выключенном
+  `failed`; остановленная — `running = None` сразу, по нему же воркер узнаёт, что пора закончить;
+  строка без `.txt` и вне этих множеств — `none` (кнопка Transcribe). `add` при выключенном
   выключателе не ставит в очередь, а пишет путь в `settings.json` (`transcribe_when_asked`); `left_over`
   при запуске пропускает их и при выключенном берёт только те, где нажали Transcribe
   (`transcribe_requested`; на Маке — `transcribeWhenAsked == false`): нажатие переживает выход.

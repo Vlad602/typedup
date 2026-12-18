@@ -152,9 +152,8 @@ pub fn stop(app: &AppHandle, audio: &Path) {
     log::info!("[transcribe] Stop pressed");
     let _ = crate::settings::update(app, |s| {
         s.transcribe_requested.retain(|p| p != audio);
-        if !s.transcribe_when_asked.iter().any(|p| p == audio) {
-            s.transcribe_when_asked.push(audio.to_path_buf());
-        }
+        s.transcribe_when_asked.retain(|p| p != audio && still_there(p));
+        s.transcribe_when_asked.push(audio.to_path_buf());
     });
 }
 
@@ -229,6 +228,9 @@ fn transcribe(
     if !audio.exists() {
         log::info!("[transcribe] {name}: gone before its turn");
         return true;
+    }
+    if audio.with_extension("txt").exists() {
+        return true; // stopped and asked for again in the moment it was done
     }
     log::info!("[transcribe] {name}");
     match worker::transcribe(model, audio, prompt, built_in, progress, &stopped).and_then(|text| save(audio, &text)) {
