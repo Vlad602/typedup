@@ -77,6 +77,8 @@
 
     /* Status indicators */
     --status-idle: #8e8998;
+    --flyout-bg: #ffffff;
+    --chevron: url(chevron-light.svg);
     --warning: #bc4b09;
 }
 
@@ -93,6 +95,8 @@
         --card-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
 
         /* Text colors (contrast verified >= 4.5:1) */
+        --flyout-bg: #2a2730;
+        --chevron: url(chevron-dark.svg);
         --ink: #f2edf7;
         --muted: #a69fb1;
         --line: #2d2836;
@@ -156,6 +160,11 @@ h1, h2, .status-label, .empty-title, .day-title, .name {
 
 body.settings {
     background-color: var(--paper-solid);
+}
+
+/* Not shown until its words are in the app's language (language.js). */
+html:not([data-ready]) body {
+    visibility: hidden;
 }
 
 /* ── Main Window Layout ────────────────────────────────────────────── */
@@ -589,11 +598,76 @@ progress:indeterminate {
     line-height: var(--line-name);
 }
 
+/* A name and its "?": what the setting does, for those who ask (settings.js). */
+.name-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.help {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    min-height: 0;
+    margin: calc((var(--line-name) - 24px) / 2) 0;
+    padding: 4px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--muted);
+    cursor: help;
+}
+
+.help::before {
+    content: "";
+    display: block;
+    width: 16px;
+    height: 16px;
+    background-color: currentColor;
+    mask: url(help.svg) center / 16px no-repeat;
+}
+
+.help:hover {
+    background-color: var(--subtle-hover);
+    color: var(--ink);
+}
+
+.help:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 0;
+}
+
+.help-text {
+    position-area: bottom span-all;
+    position-try-fallbacks: flip-block;
+    inset: auto;
+    box-sizing: border-box;
+    max-width: 320px;
+    margin: var(--space-1) var(--margin);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--card-border-hover);
+    border-radius: var(--radius-card);
+    background-color: var(--flyout-bg);
+    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.18);
+    color: var(--ink);
+    font-family: var(--font-small);
+    font-size: var(--text-meta);
+    line-height: var(--line-meta);
+    text-wrap: pretty;
+    cursor: default;
+}
+
 .note {
     font-family: var(--font-small);
     font-size: var(--text-meta);
     color: var(--muted);
     line-height: var(--line-meta);
+}
+
+/* A line with nothing to say yet takes no gap (it stays for screen readers to watch). */
+.note:empty {
+    margin-top: calc(-1 * var(--note-gap));
 }
 
 /* No word left alone on a note's last line. */
@@ -729,6 +803,11 @@ input[type="checkbox"][role="switch"]:focus-visible {
     margin-top: var(--space-1);
 }
 
+/* The switch is on the name's line, whatever is under the name. */
+.choice-card input[role="switch"] {
+    align-self: flex-start;
+}
+
 /* The picker with its button, on one line. */
 .picker-row {
     display: flex;
@@ -776,8 +855,14 @@ select {
     border-bottom-color: var(--btn-border-bottom);
     border-radius: var(--radius-control);
     height: var(--control-height);
-    padding: 0 var(--space-2);
     max-width: 100%;
+    /* Our own arrow, as far from the right edge as the text is from the left one. */
+    appearance: none;
+    padding: 0 calc(var(--space-3) + 12px + var(--space-2)) 0 var(--space-3);
+    background-image: var(--chevron);
+    background-repeat: no-repeat;
+    background-position: right var(--space-3) center;
+    background-size: 12px;
 }
 
 select:hover {

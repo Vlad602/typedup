@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::ManagerExt;
 use typedup_core::diagnostics::{log_order, redact, section};
+use typedup_core::language::tr;
 use windows::Win32::Media::Audio::{eCapture, eRender};
 
 use crate::transcription::{self, Model};
@@ -25,7 +26,7 @@ pub const LOG_NAME: &str = "typedup";
 pub async fn save_diagnostics(app: AppHandle) -> Result<Option<String>, String> {
     let owner = app.get_webview_window("settings").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize);
     let name = format!("Typed Up diagnostics {}.txt", local_time(false));
-    let picked = std::thread::spawn(move || pick_file(owner, "Save Diagnostics", &name, "txt", &[])).join().map_err(|_| "the save dialog failed")?;
+    let picked = std::thread::spawn(move || pick_file(owner, tr("Save Diagnostics"), &name, "txt", &[])).join().map_err(|_| "the save dialog failed")?;
     let Some(path) = picked else { return Ok(None) };
     let gathered = app.clone();
     // A thread of its own: the audio devices are listed through COM.
@@ -55,6 +56,7 @@ fn text(app: &AppHandle) -> String {
 
     section(&mut out, "App", &[
         ("Version", app.package_info().version.to_string()),
+        ("Language", typedup_core::language::current().to_string()),
         ("Log level", format!("{} for Typed Up, Info for the libraries", crate::OWN_LOG_LEVEL)),
     ]);
 

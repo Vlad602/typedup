@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
+use typedup_core::language::{fill, tr};
 use typedup_core::meetings::Meeting;
 
 use crate::models;
@@ -61,11 +62,11 @@ pub async fn recordings(app: AppHandle) -> Listing {
             })
             .collect();
         let model = match state.model {
-            Model::Checking => Some("Getting speech recognition ready…".to_string()),
+            Model::Checking => Some(tr("Getting speech recognition ready…").to_string()),
             Model::Downloading(percent) => {
-                Some(format!("Downloading speech recognition: {percent}% of {} MB", models::BYTES / 1_000_000))
+                Some(fill("Downloading speech recognition: {}% of {} MB", &[&percent, &(models::BYTES / 1_000_000)]))
             }
-            Model::Missing => Some("Speech recognition isn’t downloaded yet. No internet?".to_string()),
+            Model::Missing => Some(tr("Speech recognition isn’t downloaded yet. No internet?").to_string()),
             Model::Ready => None,
         };
         Listing { model, model_retry: state.model == Model::Missing, model_ready: state.model == Model::Ready, rows }
@@ -102,7 +103,7 @@ pub async fn export_transcript(app: AppHandle, path: String, heading: String) ->
     let name = recording(&app, &path)?.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let owner = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize);
     let offered = format!("{name}.{}", FORMATS[0].1);
-    let picked = std::thread::spawn(move || crate::diagnostics::pick_file(owner, "Export", &offered, FORMATS[0].1, &FORMATS))
+    let picked = std::thread::spawn(move || crate::diagnostics::pick_file(owner, tr("Export"), &offered, FORMATS[0].1, &FORMATS))
         .join()
         .map_err(|_| "the save dialog failed")?;
     let Some(file) = picked else { return Ok(None) };

@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager};
+use typedup_core::language::{fill, tr};
 
 use crate::transcription::{self, Model, State};
 
@@ -36,10 +37,10 @@ pub struct Line {
 
 pub fn line(model: Model) -> Line {
     let (text, percent, bar, failed) = match model {
-        Model::Checking => ("Checking…".to_string(), None, true, false),
-        Model::Downloading(p) => (format!("Downloading: {p}% of {} MB", BYTES / 1_000_000), Some(p), true, false),
-        Model::Ready => ("Ready · Whisper large-v3-turbo".to_string(), None, false, false),
-        Model::Missing => ("Speech recognition isn’t downloaded yet. No internet?".to_string(), None, false, true),
+        Model::Checking => (tr("Checking…").to_string(), None, true, false),
+        Model::Downloading(p) => (fill("Downloading: {}% of {} MB", &[&p, &(BYTES / 1_000_000)]), Some(p), true, false),
+        Model::Ready => (tr("Ready · Whisper large-v3-turbo").to_string(), None, false, false),
+        Model::Missing => (tr("Speech recognition isn’t downloaded yet. No internet?").to_string(), None, false, true),
     };
     Line { text, percent, bar, failed }
 }

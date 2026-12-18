@@ -32,7 +32,7 @@ sha2 = "0.10"
 # AttachConsole and SystemTimeToTzSpecificLocalTime: `--meetings` in a terminal, in local time (meetings.rs).
 # GetLastInputInfo: an update installs when the person has been away a minute, as on the Mac;
 # ShellExecuteW: a transcript opens as by a double-click (recordings.rs).
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_System_Registry", "Win32_System_ProcessStatus", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Console", "Win32_System_Time"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_System_Registry", "Win32_System_ProcessStatus", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Console", "Win32_System_Time", "Win32_Globalization"] }
 
 # x64: also on a graphics card (Vulkan; worker.rs, and on the processor when that fails). Its loader,
 # vulkan-1.dll, comes with the installer (tauri.vulkan.conf.json) and is delay-loaded

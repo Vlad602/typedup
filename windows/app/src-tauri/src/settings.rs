@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_autostart::ManagerExt;
+use typedup_core::language::tr;
 
 use crate::updates::{self, Line, Updates};
 
@@ -41,6 +42,8 @@ pub struct Saved {
     /// "Transcribe on the graphics chip": speech recognition may run on graphics built into the processor when
     /// there is no separate card (`worker.rs`). Off until switched on: not measured on enough computers.
     pub built_in_graphics: bool,
+    /// The app's language (`typedup_core::language::LANGUAGES`), chosen in Settings; none — Windows' own.
+    pub language: Option<String>,
 }
 
 impl Default for Saved {
@@ -58,6 +61,7 @@ impl Default for Saved {
             trashed: Vec::new(),
             vocabulary: String::new(),
             built_in_graphics: false,
+            language: None,
         }
     }
 }
@@ -120,7 +124,7 @@ pub fn show(app: &AppHandle) {
         return;
     }
     if let Err(error) = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
-        .title("Typed Up Settings")
+        .title(tr("Typed Up Settings"))
         .inner_size(520.0, 640.0)
         .resizable(false)
         .maximizable(false)
@@ -149,6 +153,8 @@ pub struct View {
     vocabulary: String,
     /// "Transcribe on the graphics chip"; none in a build that never runs on a graphics card (Arm64): no switch.
     built_in_graphics: Option<bool>,
+    /// The language chosen; none — the same as Windows.
+    language: Option<String>,
 }
 
 #[tauri::command]
@@ -168,6 +174,7 @@ pub fn settings(app: AppHandle) -> View {
         delete_due_now: crate::cleanup::due(&app).len(),
         vocabulary: saved.vocabulary,
         built_in_graphics: cfg!(target_arch = "x86_64").then_some(saved.built_in_graphics),
+        language: saved.language,
     }
 }
 
@@ -201,6 +208,44 @@ pub fn set_delete_after_days(app: AppHandle, days: Option<u32>) -> Result<(), St
     log::info!("[settings] delete old recordings: {}", days.map_or("off".into(), |d| format!("after {d} days")));
     update(&app, |s| s.delete_after_days = days)?;
     let _ = app.emit("settings-changed", ());
+    Ok(())
+}
+
+/// What the windows need to speak the language in use (ui/language.js).
+#[derive(Serialize)]
+pub struct Language {
+    code: &'static str,
+    words: serde_json::Map<String, serde_json::Value>,
+}
+
+#[tauri::command]
+pub fn language() -> Language {
+    Language { code: typedup_core::language::current(), words: typedup_core::language::words() }
+}
+
+/// The language saved, or Windows' own, from now on.
+pub fn choose_language(app: &AppHandle) {
+    let windows = unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() };
+    typedup_core::language::choose(load(app).language.as_deref(), windows);
+}
+
+/// "Language": at once, everywhere: the windows load afresh, the tray gets its menu again.
+#[tauri::command]
+pub fn set_language(app: AppHandle, language: Option<String>) -> Result<(), String> {
+    if language.as_deref().is_some_and(|l| !typedup_core::language::LANGUAGES.contains(&l)) {
+        return Err(format!("not a language offered: {language:?}"));
+    }
+    log::info!("[settings] language: {}", language.as_deref().unwrap_or("the same as Windows"));
+    update(&app, |s| s.language = language)?;
+    choose_language(&app);
+    if let Some(tray) = app.tray_by_id("main") {
+        let _ = tray.set_menu(Some(crate::tray_menu(&app).map_err(|e| e.to_string())?));
+    }
+    if let Some(window) = app.get_webview_window("settings") {
+        let _ = window.set_title(tr("Typed Up Settings"));
+    }
+    crate::detect::refresh(&app); // the tray's tooltip
+    let _ = app.emit("language-changed", ());
     Ok(())
 }
 
@@ -301,7 +346,7 @@ mod tests {
 /// None when cancelled.
 fn pick_folder(owner: Option<isize>, start: &Path) -> Option<PathBuf> {
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
-    use windows::core::{w, PCWSTR};
+    use windows::core::PCWSTR;
     use windows::Win32::Foundation::HWND;
     use windows::Win32::System::Com::{
         CoCreateInstance, CoInitializeEx, CoTaskMemFree, IBindCtx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
@@ -315,7 +360,7 @@ fn pick_folder(owner: Option<isize>, start: &Path) -> Option<PathBuf> {
         CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).ok().ok()?;
         let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
         dialog.SetOptions(dialog.GetOptions().ok()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?;
-        let _ = dialog.SetTitle(w!("Recordings folder"));
+        let _ = dialog.SetTitle(&windows::core::HSTRING::from(tr("Recordings folder")));
         let wide: Vec<u16> = start.as_os_str().encode_wide().chain([0]).collect();
         if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(PCWSTR(wide.as_ptr()), None::<&IBindCtx>) {
             let _ = dialog.SetFolder(&item);

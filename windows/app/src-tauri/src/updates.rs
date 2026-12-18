@@ -12,6 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
+use typedup_core::language::{fill, tr};
 
 /// Set by the windows workflow: a copy built from source never updates itself (as on the Mac).
 const RELEASE: bool = option_env!("TYPEDUP_RELEASE").is_some();
@@ -84,7 +85,7 @@ impl Updates {
     /// `waits`: what "Restart to Update" waits for, worded (`waits_for`; the Mac's `canRestartWhenAsked`).
     pub fn line(&self, waits: Option<&'static str>) -> Line {
         let s = self.0.lock().unwrap();
-        let again = if s.automatic { " Typed Up tries again by itself." } else { "" };
+        let failed = |what: &'static str| if s.automatic { format!("{what} {}", tr("Typed Up tries again by itself.")) } else { what.into() };
         let line = |title: String, detail: String, action: Option<&'static str>, button: Option<&'static str>| Line {
             title,
             detail,
@@ -95,48 +96,48 @@ impl Updates {
         };
         let working = |title: String| Line { working: true, ..line(title, String::new(), None, None) };
         if !RELEASE {
-            return line("Updates are off".into(), "This copy was built from source.".into(), None, None);
+            return line(tr("Updates are off").into(), tr("This copy was built from source.").into(), None, None);
         }
         match &s.status {
             Status::Idle => match s.last_checked {
-                None => line("Not checked yet".into(), String::new(), Some("check"), Some("Check Now")),
+                None => line(tr("Not checked yet").into(), String::new(), Some("check"), Some(tr("Check Now"))),
                 Some(when) => Line {
                     checked: when.duration_since(UNIX_EPOCH).ok().map(|d| d.as_millis() as u64),
-                    ..line("Typed Up is up to date".into(), String::new(), Some("check"), Some("Check Now"))
+                    ..line(tr("Typed Up is up to date").into(), String::new(), Some("check"), Some(tr("Check Now")))
                 },
             },
-            Status::Checking => working("Checking for updates…".into()),
-            Status::Downloading(version) => working(format!("Downloading version {version}…")),
+            Status::Checking => working(tr("Checking for updates…").into()),
+            Status::Downloading(version) => working(fill("Downloading version {}…", &[version])),
             Status::Ready(version, notes) => {
                 let when = if let Some(waits) = waits {
                     waits
                 } else if s.automatic {
-                    "It installs itself when you are away from the computer, or now if you restart."
+                    tr("It installs itself when you are away from the computer, or now if you restart.")
                 } else {
-                    "It is installed when you restart Typed Up from here."
+                    tr("It is installed when you restart Typed Up from here.")
                 };
                 let detail = notes.iter().map(String::as_str).chain([when]).collect::<Vec<_>>().join(" ");
-                let (action, button) = if waits.is_none() { (Some("restart"), Some("Restart to Update")) } else { (None, None) };
-                line(format!("Version {version} is ready"), detail, action, button)
+                let (action, button) = if waits.is_none() { (Some("restart"), Some(tr("Restart to Update"))) } else { (None, None) };
+                line(fill("Version {} is ready", &[version]), detail, action, button)
             }
-            Status::Installing(version) => working(format!("Installing version {version}…")),
+            Status::Installing(version) => working(fill("Installing version {}…", &[version])),
             Status::Failed(Why::NoConnection) => line(
-                "Couldn’t check for updates".into(),
-                format!("The site didn’t answer.{again}"),
+                tr("Couldn’t check for updates").into(),
+                failed(tr("The site didn’t answer.")),
                 Some("check"),
-                Some("Try Again"),
+                Some(tr("Try Again")),
             ),
             Status::Failed(Why::NotOurs) => line(
-                "The update didn’t pass its checks".into(),
-                format!("Nothing was installed.{again}"),
+                tr("The update didn’t pass its checks").into(),
+                failed(tr("Nothing was installed.")),
                 Some("check"),
-                Some("Try Again"),
+                Some(tr("Try Again")),
             ),
             Status::Failed(Why::NotInstalled) => line(
-                "The update couldn’t be installed".into(),
-                format!("The version you have keeps working.{again}"),
+                tr("The update couldn’t be installed").into(),
+                failed(tr("The version you have keeps working.")),
                 Some("check"),
-                Some("Try Again"),
+                Some(tr("Try Again")),
             ),
         }
     }
@@ -230,10 +231,10 @@ pub fn check_now(app: &AppHandle) {
 /// would stop them (Mac invariant 19). None: it can go now.
 pub fn waits_for(app: &AppHandle) -> Option<&'static str> {
     if crate::detect::in_call(app) {
-        return Some("It can be installed after the call.");
+        return Some(tr("It can be installed after the call."));
     }
     if crate::import::busy() {
-        return Some("It can be installed once the file is imported.");
+        return Some(tr("It can be installed once the file is imported."));
     }
     crate::transcription::update_waits(app)
 }
