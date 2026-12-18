@@ -38,7 +38,7 @@ pub struct Saved {
     pub trashed: Vec<typedup_core::cleanup::Trashed>,
     /// "Vocabulary": names and terms as typed, given to Whisper as its prompt (`sides::prompt`).
     pub vocabulary: String,
-    /// "Use built-in graphics": speech recognition may run on graphics built into the processor when
+    /// "Transcribe on the graphics chip": speech recognition may run on graphics built into the processor when
     /// there is no separate card (`worker.rs`). Off until switched on: not measured on enough computers.
     pub built_in_graphics: bool,
 }
@@ -147,7 +147,7 @@ pub struct View {
     /// How many recordings are that old now (0 while off).
     delete_due_now: usize,
     vocabulary: String,
-    /// "Use built-in graphics"; none in a build that never runs on a graphics card (Arm64): no switch.
+    /// "Transcribe on the graphics chip"; none in a build that never runs on a graphics card (Arm64): no switch.
     built_in_graphics: Option<bool>,
 }
 
@@ -185,10 +185,10 @@ pub fn set_vocabulary(app: AppHandle, text: String) -> Result<(), String> {
     update(&app, |s| s.vocabulary = text)
 }
 
-/// "Use built-in graphics": for transcriptions that start from now on.
+/// "Transcribe on the graphics chip": for transcriptions that start from now on.
 #[tauri::command]
 pub fn set_built_in_graphics(app: AppHandle, on: bool) -> Result<(), String> {
-    log::info!("[settings] use built-in graphics: {on}");
+    log::info!("[settings] transcribe on the graphics chip: {on}");
     update(&app, |s| s.built_in_graphics = on)
 }
 

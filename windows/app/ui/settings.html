@@ -40,12 +40,14 @@
         <div class="card setting-card microphone-card">
             <div class="setting-text">
                 <label class="name" for="microphone">Microphone (your voice)</label>
-                <select id="microphone"></select>
+                <div class="picker-row">
+                    <select id="microphone"></select>
+                    <button type="button" id="microphone-test" aria-pressed="false">Test</button>
+                </div>
                 <meter id="microphone-level" min="0" max="1" low="0.5" high="0.9" optimum="0.6" value="0" aria-label="Microphone level" hidden></meter>
                 <span class="note balanced" id="microphone-error" role="alert" hidden></span>
                 <span class="note balanced">The other side (system output) is always recorded. This only picks the device for your own voice, useful if your call app uses a virtual microphone. Applies to new recordings.</span>
             </div>
-            <button type="button" id="microphone-test" aria-pressed="false">Test</button>
         </div>
     </section>
 
@@ -69,10 +71,10 @@
             </label>
             <label class="card setting-card" for="built-in-graphics" id="built-in-graphics-row" hidden>
                 <div class="setting-text">
-                    <span class="name">Use built-in graphics</span>
-                    <span class="note">Transcribes on the graphics built into the processor when there is no separate graphics card. Can be much faster on recent laptops. Turn it off if the screen or calls stutter during transcription.</span>
+                    <span class="name">Transcribe on the graphics chip</span>
+                    <span class="note">For laptops without a separate graphics card. Takes the load off the processor and can be faster. Off by default: not tried on enough computers yet. Turn it off if the screen stutters.</span>
                 </div>
-                <input type="checkbox" role="switch" id="built-in-graphics" aria-label="Use built-in graphics">
+                <input type="checkbox" role="switch" id="built-in-graphics" aria-label="Transcribe on the graphics chip">
             </label>
             <div class="card setting-card text-card">
                 <div class="setting-text">

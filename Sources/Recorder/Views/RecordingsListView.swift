@@ -369,8 +369,13 @@ private struct RecordingRow: View {
             }
         } label: { Label("Export", systemImage: "square.and.arrow.up") }
             .disabled(!transcriptReady)
-        if app.transcriptStatus(for: recording) == .none {
+        switch app.transcriptStatus(for: recording) {
+        case .none:
             Button { app.transcribe(recording) } label: { Label("Transcribe", systemImage: "plus.bubble") }
+        case .queued, .running:
+            Button { app.stopTranscribing(recording) } label: { Label("Stop transcribing", systemImage: "stop.circle") }
+        case .done, .failed:
+            EmptyView()
         }
         Divider()
         Button(role: .destructive) { startPendingDelete() } label: { Label("Delete", systemImage: "trash") }
@@ -454,10 +459,11 @@ private struct VideoBadge: View {
 
 /// Индикатор статуса транскрипции в строке записи. Когда транскрипт готов (`done`)
 /// — это кнопка: клик открывает `.txt`. При ошибке (`failed`) клик перезапускает.
-/// `queued`/`running` — пассивные индикаторы; `none` — кнопка «Transcribe» (ставит в очередь).
+/// `queued`/`running` — клик останавливает (под указателем — значок «стоп»); `none` — кнопка «Transcribe» (ставит в очередь).
 private struct TranscriptBadge: View {
     @Environment(AppState.self) private var app
     let recording: Recording
+    @State private var hovered = false
 
     var body: some View {
         switch app.transcriptStatus(for: recording) {
@@ -474,13 +480,11 @@ private struct TranscriptBadge: View {
             .help("Transcribe")
             .accessibilityLabel("Transcribe")
         case .queued:
-            Image(systemName: "clock")
-                .foregroundStyle(.secondary)
-                .help(app.speechModel.isReady ? "Transcription queued"
-                                              : "Waiting for speech recognition to be ready")
+            stopButton(app.speechModel.isReady ? "Transcription queued" : "Waiting for speech recognition to be ready") {
+                Image(systemName: "clock").foregroundStyle(.secondary)
+            }
         case .running:
-            ProgressView()
-                .controlSize(.small)
+            stopButton("Transcribing") { ProgressView().controlSize(.small) }
         case .done:
             Button {
                 app.openTranscript(recording)
@@ -504,6 +508,23 @@ private struct TranscriptBadge: View {
             .help("Transcription failed. Click to retry.")
             .accessibilityLabel("Retry transcription")
         }
+    }
+
+    /// Queued or running: its sign, a stop sign under the pointer; a click stops it.
+    private func stopButton(_ state: String, @ViewBuilder sign: () -> some View) -> some View {
+        Button {
+            app.stopTranscribing(recording)
+        } label: {
+            sign()
+                .opacity(hovered ? 0 : 1)
+                .overlay { if hovered { Image(systemName: "stop.circle").foregroundStyle(.secondary) } }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .onHover { hovered = $0 }
+        .onDisappear { hovered = false }
+        .help("\(state). Click to stop.")
+        .accessibilityLabel("\(state). Stop transcribing")
     }
 }
 

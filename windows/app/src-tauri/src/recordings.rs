@@ -135,6 +135,13 @@ pub fn retry_transcript(app: AppHandle, path: String) -> Result<(), String> {
     Ok(())
 }
 
+/// "Stop transcribing" on a running or waiting one.
+#[tauri::command]
+pub fn stop_transcript(app: AppHandle, path: String) -> Result<(), String> {
+    transcription::stop(&app, &recording(&app, &path)?);
+    Ok(())
+}
+
 #[tauri::command]
 pub fn retry_model(app: AppHandle) {
     transcription::retry_model(&app);

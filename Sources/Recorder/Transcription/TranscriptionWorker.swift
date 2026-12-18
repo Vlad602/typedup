@@ -43,7 +43,8 @@ enum TranscriptionWorker {
 
     // MARK: - The app's side
 
-    /// Transcribes one recording in a worker and returns the text (empty: no speech).
+    /// Transcribes one recording in a worker and returns the text (empty: no speech). Cancelling the
+    /// task stops the worker; it then throws `CancellationError`, once the worker is gone.
     static func transcribe(audio: URL, names: NameOptions, whisperFolder: URL?) async throws -> String {
         let fm = FileManager.default
         // A folder on the recording's own volume, so that the clone below is a clone, not a copy.
@@ -69,7 +70,8 @@ enum TranscriptionWorker {
         let limit = await timeLimit(for: audio)
         let started = Date()
         let stopped = Flag()
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+        try Task.checkCancellation()
+        try await withTaskCancellationHandler { try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             process.terminationHandler = { _ in continuation.resume() }
             do {
                 try process.run()
@@ -78,22 +80,21 @@ enum TranscriptionWorker {
                 continuation.resume(throwing: Failure.notStarted((error as NSError).localizedDescription))
                 return
             }
+            if Task.isCancelled { stop(process) }   // cancelled before there was a process to stop
             let shown = limit >= 120 ? "\(Int(limit / 60)) min" : "\(Int(limit)) s"
             Log.transcribe.notice("transcription process \(process.processIdentifier) started; time limit \(shown, privacy: .public)")
             // A worker that hangs must not hold the queue for ever.
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + limit) {
                 guard process.isRunning else { return }
                 stopped.set()
-                process.terminate()
-                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 5) {
-                    if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-                }
+                stop(process)
             }
-        }
+        } } onCancel: { stop(process) }
 
         let seconds = Int(Date().timeIntervalSince(started))
         let reason = process.terminationReason == .uncaughtSignal ? "signal" : "exit"
         Log.transcribe.notice("transcription process \(process.processIdentifier): \(reason, privacy: .public) \(process.terminationStatus) after \(seconds)s")
+        try Task.checkCancellation()
         if stopped.isSet { throw Failure.timedOut(Int(limit)) }
         if process.terminationReason == .uncaughtSignal { throw Failure.crashed(process.terminationStatus) }
         guard process.terminationStatus == 0 else {
@@ -101,6 +102,14 @@ enum TranscriptionWorker {
         }
         guard let text = try? String(contentsOf: out, encoding: .utf8) else { throw Failure.noOutput }
         return text
+    }
+
+    private static func stop(_ process: Process) {
+        guard process.isRunning else { return }
+        process.terminate()
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 5) {
+            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        }
     }
 
     /// Generous: a safety net against a worker that hangs, not a deadline. An M1 Pro types a call up

@@ -24,6 +24,11 @@ actor TranscriptionQueue {
 
     private var pending: [Job] = []
     private var draining = false
+    /// The job being done; nil once it is stopped.
+    private var current: UUID?
+    /// `current` has been told as running: what comes after is told by `drain` alone, in order.
+    private var started = false
+    private var work: Task<String, Error>?
     private let resolvePaths: PathResolver
     private let onStatus: @Sendable (UUID, TranscriptStatus) async -> Void
 
@@ -39,6 +44,21 @@ actor TranscriptionQueue {
         Task { await drain() }
     }
 
+    /// "Stop transcribing": out of the queue, or its process stopped. The next job starts once that
+    /// process is gone. Nothing to do when its outcome is there already.
+    func stop(_ id: UUID) async {
+        let waiting = pending.contains { $0.id == id }
+        pending.removeAll { $0.id == id }
+        if current == id {
+            current = nil
+            work?.cancel()
+            if started { return }   // `drain` tells it: from here, a late "running" could land on top
+        } else if !waiting {
+            return
+        }
+        await onStatus(id, .none)
+    }
+
     private func drain() async {
         guard !draining else { return }
         draining = true
@@ -46,13 +66,16 @@ actor TranscriptionQueue {
 
         while !pending.isEmpty {
             let job = pending.removeFirst()
+            (current, started) = (job.id, false)
+            defer { current = nil }
 
             // Every path is resolved live by id, never captured. A nil resolve means the
             // recording was deleted — drop the job silently (its status was already
             // cleared and its transcript trashed on delete), never resurrecting a `.txt`.
-            guard let transcript = await resolvePaths(job.id)?.transcript else { continue }
+            guard let transcript = await resolvePaths(job.id)?.transcript, current == job.id else { continue }
 
             if FileManager.default.fileExists(atPath: transcript.path) {
+                current = nil   // too late to stop it
                 await onStatus(job.id, .done)
                 continue
             }
@@ -62,32 +85,48 @@ actor TranscriptionQueue {
             // time. Instant once the models are ready; until then the job stays "queued".
             await ModelSetup.shared.run()
 
+            guard current == job.id else { continue }   // stopped meanwhile
+            started = true
             await onStatus(job.id, .running)
-            do {
-                guard let audio = await resolvePaths(job.id)?.audio else { continue }
-                Log.transcribe.notice("started \(job.id.uuidString, privacy: .public)")
-                let startedAt = Date()
-                let owner = UserDefaults.standard.string(forKey: AppState.ownerNameKey) ?? ""
-                // The name model if names are on and it is downloaded and checked by now;
-                // without it, the owner only.
-                let names = NameOptions(ownerName: owner,
-                                        modelURL: AppState.findsNamesNow ? NameModelSetup.installedURL : nil)
-                let body = try await TranscriptionWorker.transcribe(
+            await onStatus(job.id, await transcribe(job))
+        }
+    }
+
+    /// Done, failed, or `.none`: stopped, or the recording deleted meanwhile.
+    private func transcribe(_ job: Job) async -> TranscriptStatus {
+        do {
+            guard let audio = await resolvePaths(job.id)?.audio, current == job.id else { return .none }
+            Log.transcribe.notice("started \(job.id.uuidString, privacy: .public)")
+            let startedAt = Date()
+            let owner = UserDefaults.standard.string(forKey: AppState.ownerNameKey) ?? ""
+            // The name model if names are on and it is downloaded and checked by now;
+            // without it, the owner only.
+            let names = NameOptions(ownerName: owner,
+                                    modelURL: AppState.findsNamesNow ? NameModelSetup.installedURL : nil)
+            let work = Task {
+                try await TranscriptionWorker.transcribe(
                     audio: audio, names: names, whisperFolder: await ModelSetup.shared.whisperFolder)
-                let data = Data((body.isEmpty ? "(no speech detected)\n" : body).utf8)
-                // Re-resolve the destination right before writing so a rename during the
-                // (long) transcription can't strand the .txt under the old name; drop it
-                // if the recording was deleted meanwhile.
-                guard let dst = await resolvePaths(job.id)?.transcript else { continue }
-                try data.write(to: dst, options: .atomic)
-                Log.transcribe.notice("done \(job.id.uuidString, privacy: .public): \(body.count) chars in \(Int(Date().timeIntervalSince(startedAt)))s")
-                DiagnosticsLog.flush()
-                await onStatus(job.id, .done)
-            } catch {
-                Log.transcribe.error("failed for \(job.id.uuidString, privacy: .public): \(error.logCode, privacy: .public) \(String(describing: error), privacy: .private)")
-                DiagnosticsLog.flush()
-                await onStatus(job.id, .failed("\(error)"))
             }
+            self.work = work
+            defer { self.work = nil }
+            let body = try await work.value
+            let data = Data((body.isEmpty ? "(no speech detected)\n" : body).utf8)
+            // Re-resolve the destination right before writing so a rename during the
+            // (long) transcription can't strand the .txt under the old name; drop it
+            // if the recording was deleted meanwhile.
+            guard let dst = await resolvePaths(job.id)?.transcript, current == job.id else { return .none }
+            try data.write(to: dst, options: .atomic)
+            Log.transcribe.notice("done \(job.id.uuidString, privacy: .public): \(body.count) chars in \(Int(Date().timeIntervalSince(startedAt)))s")
+            DiagnosticsLog.flush()
+            return .done
+        } catch {
+            guard current == job.id else {
+                Log.transcribe.notice("stopped \(job.id.uuidString, privacy: .public)")
+                return .none
+            }
+            Log.transcribe.error("failed for \(job.id.uuidString, privacy: .public): \(error.logCode, privacy: .public) \(String(describing: error), privacy: .private)")
+            DiagnosticsLog.flush()
+            return .failed("\(error)")
         }
     }
 }

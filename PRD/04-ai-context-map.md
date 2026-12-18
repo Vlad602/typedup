@@ -455,7 +455,8 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      идёт, что упало, что с моделью — State, о каждой перемене — событие
                                      recordings-changed; «Retry» ставит упавшую снова, «Transcribe» —
                                      оставленную («Transcribe automatically» выключен: add и left_over не
-                                     ставят; State.queued — что отправлено и не взято)
+                                     ставят; State.queued — что отправлено и не взято); «Stop
+                                     transcribing» — stop: из queued, у идущей running = None
     src/cleanup.rs                   «Delete old recordings»: при запуске и раз в час — .m4a из папок записей
                                      с именем «Meeting YYYY-MM-DD, HH.MM[ (n)]» (folders::recording_name —
                                      им же называет recorder.rs) старше возраста и их .txt в Recycle Bin (IFileOperation + OnlyToBin: удаление не в корзину отменяется; только если
@@ -483,9 +484,9 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
     src/worker.rs                    процесс расшифровки (= TranscriptionWorker, та же программа с
                                      --transcribe-worker): дорожки 2 и 3 через Media Foundation, Whisper на
                                      каждую сторону; у приложения — в Job Object (уходит с ним); приоритет
-                                     ниже обычного только пока идёт звонок или запись, иначе обычный
-                                     (SetPriorityClass из цикла ожидания, раз в 0,5 с; каждая смена — строка
-                                     `[transcribe] priority …`); сам воркер при старте выходит из power
+                                     всегда ниже обычного (обычный не быстрее, а другим программам мешает,
+                                     решение 2026-12-18); цикл ожидания раз в 0,5 с спрашивает `stopped` —
+                                     нажали «Stop transcribing» — и убивает процесс; сам воркер при старте выходит из power
                                      throttling Windows 11 (EcoQoS: скорость и таймер; строка `power
                                      throttling: off …`), строки журнала через stderr. Ход: колбэк whisper.cpp →
                                      строка `progress <side> <% стороны> <% всего>` (core progress.rs; при
@@ -496,7 +497,7 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      Где идёт: сборка x64 — с Vulkan (whisper-rs `vulkan`, только
                                      x86_64 в Cargo.toml): первая отдельная видеокарта ggml → `use_gpu` и
                                      `gpu_device`, строка `device: graphics card <имя>`; встроенная в
-                                     процессор — только с «Use built-in graphics» из Settings
+                                     процессор — только с «Transcribe on the graphics chip» из Settings
                                      (`--built-in-graphics`, строка `built-in graphics: allowed`; выбор —
                                      core graphics::pick), иначе только называется (`…, not used`), тогда
                                      `device: the processor`. Упал воркер после `device: looking for a graphics card`
@@ -1074,6 +1075,7 @@ footprint -p $!            # системная утилита: сколько �
 ```bash
 open -n -g -j "Typed Up.app" --args --self-test-transcribe /tmp/queue "запись.m4a" "запись.m4a" --background
 pgrep -f -- --transcribe-worker                              # идёт ли процесс расшифровки, его номер
+# --stop-after 12 в конце команды: первая запись останавливается через 12 с, как по «Stop transcribing»
 kill -SEGV $(pgrep -f -- --transcribe-worker)                # падение: запись — failed, очередь — дальше
 defaults write app.typedup.mac transcribeWorkerLimitSeconds -float 15   # лимит времени (dev); потом delete
 ```

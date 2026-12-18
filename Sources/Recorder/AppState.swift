@@ -778,6 +778,7 @@ final class AppState {
 
     /// Status sink called by the background queue (hops here onto the main actor).
     func applyTranscriptStatus(_ id: UUID, _ status: TranscriptStatus) {
+        guard recordings.contains(where: { $0.id == id }) else { return }   // deleted meanwhile
         transcriptStatus[id] = status
         if case .done = status,
            let idx = recordings.firstIndex(where: { $0.id == id }),
@@ -870,6 +871,16 @@ final class AppState {
             saveList(recordings)
         }
         retryTranscript(recording)
+    }
+
+    /// "Stop transcribing" clicked in a row, queued or running: left for "Transcribe", at the next
+    /// launch too. The queue says when the row is back to it.
+    func stopTranscribing(_ recording: Recording) {
+        if let idx = recordings.firstIndex(where: { $0.id == recording.id }) {
+            recordings[idx].transcribeWhenAsked = true
+            saveList(recordings)
+        }
+        Task { [transcriptionQueue] in await transcriptionQueue?.stop(recording.id) }
     }
 
     // MARK: - Transcribe a file
@@ -1290,6 +1301,7 @@ final class AppState {
         recordings.removeAll { $0.id == recording.id }
         transcriptStatus[recording.id] = nil
         saveList(recordings)
+        Task { [transcriptionQueue] in await transcriptionQueue?.stop(recording.id) }
     }
 
     /// Переименование записи: подобрать уникальное имя, перенести аудиофайл и

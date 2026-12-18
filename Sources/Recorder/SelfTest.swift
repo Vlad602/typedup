@@ -345,6 +345,7 @@ enum SelfTest {
     /// just after the one before is done: that is when the queue lets the models go, and a
     /// recording that arrives then must still be transcribed. Logs every status and, at the end,
     /// what the app holds in memory once the queue has been empty for ten seconds.
+    /// `--stop-after SECONDS`: the first recording is stopped then, as "Stop transcribing" does.
     static var transcribe: (out: URL, files: [URL])? {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "--self-test-transcribe"), i + 2 < args.count else { return nil }
@@ -360,14 +361,15 @@ enum SelfTest {
         }
         let table = Dictionary(uniqueKeysWithValues: jobs.map { ($0.id, (audio: $0.audio, transcript: $0.transcript)) })
         let order = Dictionary(uniqueKeysWithValues: jobs.enumerated().map { ($1.id, $0 + 1) })
+        let args = CommandLine.arguments
         let (finished, finish) = AsyncStream<UUID>.makeStream()
         let queue = TranscriptionQueue(
             resolvePaths: { id in table[id] },
             onStatus: { id, status in
                 Log.transcribe.notice("self-test: recording \(order[id] ?? 0) — \(String(describing: status), privacy: .public)")
                 switch status {
-                case .done, .failed: finish.yield(id)
-                case .none, .queued, .running: break
+                case .done, .failed, .none: finish.yield(id)   // none: stopped
+                case .queued, .running: break
                 }
             })
         Log.transcribe.notice("self-test: \(jobs.count) recording(s) through the queue, names of other people \(AppState.findsNamesNow ? "on" : "off", privacy: .public)")
@@ -375,6 +377,9 @@ enum SelfTest {
             var done = finished.makeAsyncIterator()
             for job in jobs {
                 await queue.enqueue(TranscriptionQueue.Job(id: job.id))
+                if job.id == jobs.first?.id, let i = args.firstIndex(of: "--stop-after"), i + 1 < args.count, let seconds = Double(args[i + 1]) {
+                    Task { try? await Task.sleep(for: .seconds(seconds)); await queue.stop(job.id) }
+                }
                 _ = await done.next()
                 try? await Task.sleep(for: .milliseconds(30))
             }

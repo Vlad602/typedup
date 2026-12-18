@@ -147,6 +147,7 @@ fn main() {
             recordings::transcript_text,
             recordings::export_transcript,
             recordings::retry_transcript,
+            recordings::stop_transcript,
             recordings::retry_model,
             recordings::open_recordings_folder,
             import::transcribe_a_file,
