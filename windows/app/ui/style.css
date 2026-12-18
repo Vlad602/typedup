@@ -893,3 +893,16 @@ meter::-webkit-meter-even-less-good-value {
     border-radius: 2px;
     background: var(--accent);
 }
+
+/* Contrast themes repaint backgrounds: "?", a switch's knob and a list's arrow would vanish. */
+@media (forced-colors: active) {
+    .help::before, input[role="switch"]::after {
+        forced-color-adjust: none;
+        background-color: ButtonText !important;
+    }
+
+    select {
+        appearance: auto;
+        background-image: none;
+    }
+}

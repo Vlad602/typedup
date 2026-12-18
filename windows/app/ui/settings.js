@@ -32,10 +32,9 @@ async function draw() {
     $('delete-after').hidden = days === null;
     if (days !== null) $('delete-after').value = String(days);
     const due = days === null || s.delete_due_now === 0 ? ''
-        : s.delete_due_now === 1 ? t('1 recording is that old now: they go within the hour.')
-        : t('{} recordings are that old now: they go within the hour.', s.delete_due_now);
+        : s.delete_due_now === 1 ? t('1 recording is that old now: it goes to the Recycle Bin within the hour.')
+        : t('{} recordings are that old now: they go to the Recycle Bin within the hour.', s.delete_due_now);
     $('delete-note').textContent = due;
-    $('delete-note').hidden = !due;
     const u = s.update;
     $('update-title').textContent = u.title;
     const checked = u.checked
@@ -104,15 +103,23 @@ $('save-diagnostics').addEventListener('click', async () => {
     }
 });
 $('open-log-folder').addEventListener('click', () => invoke('open_log_folder'));
-// "?" at a name: its words on hover too (a click, the keyboard and Esc are the popover's own), and
-// they stay while the pointer is on them.
+// "?" at a name: its words on hover while the pointer is there; a click or the keyboard keeps them
+// until the next one, Esc or a click elsewhere.
 for (const button of document.querySelectorAll('.help')) {
     const tip = button.popoverTargetElement;
     let soon = null;
+    let kept = false;
     const then = (act, after) => () => { clearTimeout(soon); soon = setTimeout(act, after); };
+    button.ariaLabel = `${button.previousElementSibling.textContent}: ${button.ariaLabel}`;
+    button.addEventListener('click', (e) => {
+        clearTimeout(soon);
+        if (kept) { e.preventDefault(); tip.hidePopover(); }
+        kept = !kept;
+    });
+    tip.addEventListener('toggle', (e) => { if (e.newState === 'closed') kept = false; });
     button.addEventListener('mouseenter', then(() => tip.matches(':popover-open') || tip.showPopover({ source: button }), 200));
     tip.addEventListener('mouseenter', () => clearTimeout(soon));
-    for (const part of [button, tip]) part.addEventListener('mouseleave', then(() => tip.hidePopover(), 200));
+    for (const part of [button, tip]) part.addEventListener('mouseleave', then(() => kept || tip.hidePopover(), 200));
 }
 window.__TAURI__.event.listen('settings-changed', draw);
 draw();

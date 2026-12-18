@@ -57,7 +57,7 @@
                 </div>
                 <div popover class="help-text" id="microphone-help">The other side (system output) is always recorded. This only picks the device for your own voice, useful if your call app uses a virtual microphone. Applies to new recordings.</div>
                 <div class="picker-row">
-                    <select id="microphone"></select>
+                    <select id="microphone" aria-describedby="microphone-help"></select>
                     <button type="button" id="microphone-test" aria-pressed="false">Test</button>
                 </div>
                 <meter id="microphone-level" min="0" max="1" low="0.5" high="0.9" optimum="0.6" value="0" aria-label="Microphone level" hidden></meter>
