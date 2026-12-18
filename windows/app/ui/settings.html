@@ -6,20 +6,32 @@
 <title>Typed Up Settings</title>
 <link rel="stylesheet" href="style.css">
 <script src="errors.js"></script>
-<script src="settings.js" defer></script>
-<script src="microphone.js" defer></script>
+<script type="module" src="settings.js"></script>
+<script type="module" src="microphone.js"></script>
 </head>
 <body class="settings">
 <main>
     <section aria-labelledby="general-heading">
         <h2 id="general-heading" class="section-title">General</h2>
-        <label class="card setting-card" for="open-at-login">
-            <div class="setting-text">
-                <span class="name">Open at login</span>
-                <span class="note">Start Typed Up when you sign in to Windows</span>
+        <div class="card-stack">
+            <label class="card setting-card" for="open-at-login">
+                <div class="setting-text">
+                    <span class="name">Start with Windows</span>
+                </div>
+                <input type="checkbox" role="switch" id="open-at-login" aria-label="Start with Windows">
+            </label>
+            <div class="card setting-card">
+                <div class="setting-text">
+                    <label class="name" for="language">Language</label>
+                </div>
+                <select id="language">
+                    <option value="">Same as Windows</option>
+                    <option value="en" lang="en">English</option>
+                    <option value="ru" lang="ru">Русский</option>
+                    <option value="uk" lang="uk">Українська</option>
+                </select>
             </div>
-            <input type="checkbox" role="switch" id="open-at-login" aria-label="Open at login">
-        </label>
+        </div>
     </section>
 
     <section aria-labelledby="recordings-heading">
@@ -39,14 +51,17 @@
         <h2 id="recording-heading" class="section-title">Recording</h2>
         <div class="card setting-card microphone-card">
             <div class="setting-text">
-                <label class="name" for="microphone">Microphone (your voice)</label>
+                <div class="name-row">
+                    <label class="name" for="microphone">Microphone (your voice)</label>
+                    <button type="button" class="help" popovertarget="microphone-help" popovertargetaction="show" aria-label="More about this" aria-describedby="microphone-help"></button>
+                </div>
+                <div popover class="help-text" id="microphone-help">The other side (system output) is always recorded. This only picks the device for your own voice, useful if your call app uses a virtual microphone. Applies to new recordings.</div>
                 <div class="picker-row">
-                    <select id="microphone"></select>
+                    <select id="microphone" aria-describedby="microphone-help"></select>
                     <button type="button" id="microphone-test" aria-pressed="false">Test</button>
                 </div>
                 <meter id="microphone-level" min="0" max="1" low="0.5" high="0.9" optimum="0.6" value="0" aria-label="Microphone level" hidden></meter>
                 <span class="note balanced" id="microphone-error" role="alert" hidden></span>
-                <span class="note balanced">The other side (system output) is always recorded. This only picks the device for your own voice, useful if your call app uses a virtual microphone. Applies to new recordings.</span>
             </div>
         </div>
     </section>
@@ -64,28 +79,41 @@
             </div>
             <label class="card setting-card" for="auto-transcribe">
                 <div class="setting-text">
-                    <span class="name">Transcribe automatically</span>
-                    <span class="note">Each recording is transcribed when it ends. Off: click Transcribe in its row. Transcribing keeps the processor busy for a while.</span>
+                    <div class="name-row">
+                        <span class="name">Transcribe automatically</span>
+                        <button type="button" class="help" popovertarget="auto-transcribe-help" popovertargetaction="show" aria-label="More about this" aria-describedby="auto-transcribe-help"></button>
+                    </div>
                 </div>
-                <input type="checkbox" role="switch" id="auto-transcribe" aria-label="Transcribe automatically">
+                <input type="checkbox" role="switch" id="auto-transcribe" aria-label="Transcribe automatically" aria-describedby="auto-transcribe-help">
             </label>
+            <div popover class="help-text" id="auto-transcribe-help">Each recording is transcribed when it ends. Off: click Transcribe in its row. Transcribing keeps the processor busy for a while.</div>
             <label class="card setting-card" for="built-in-graphics" id="built-in-graphics-row" hidden>
                 <div class="setting-text">
-                    <span class="name">Transcribe on the graphics chip</span>
-                    <span class="note">For laptops without a separate graphics card. Takes the load off the processor and can be faster. Off by default: not tried on enough computers yet. Turn it off if the screen stutters.</span>
+                    <div class="name-row">
+                        <span class="name">Transcribe on the graphics chip</span>
+                        <button type="button" class="help" popovertarget="built-in-graphics-help" popovertargetaction="show" aria-label="More about this" aria-describedby="built-in-graphics-help"></button>
+                    </div>
                 </div>
-                <input type="checkbox" role="switch" id="built-in-graphics" aria-label="Transcribe on the graphics chip">
+                <input type="checkbox" role="switch" id="built-in-graphics" aria-label="Transcribe on the graphics chip" aria-describedby="built-in-graphics-help">
             </label>
+            <div popover class="help-text" id="built-in-graphics-help">For laptops without a separate graphics card. Takes the load off the processor and can be faster. Off by default: not tried on enough computers yet. Turn it off if the screen stutters.</div>
             <div class="card setting-card text-card">
                 <div class="setting-text">
-                    <label class="name" for="vocabulary">Vocabulary</label>
-                    <textarea id="vocabulary" rows="2" maxlength="500" spellcheck="false" placeholder="Names, products, terms" aria-describedby="vocabulary-note"></textarea>
-                    <span class="note balanced" id="vocabulary-note">Names of people, clients and products, or terms, separated by commas, up to 500 characters. Speech recognition is more likely to spell them this way. Applies to new transcriptions.</span>
+                    <div class="name-row">
+                        <label class="name" for="vocabulary">Vocabulary</label>
+                        <button type="button" class="help" popovertarget="vocabulary-help" popovertargetaction="show" aria-label="More about this" aria-describedby="vocabulary-help"></button>
+                    </div>
+                    <div popover class="help-text" id="vocabulary-help">Names of people, clients and products, or terms, separated by commas, up to 500 characters. Speech recognition is more likely to spell them this way. Applies to new transcriptions.</div>
+                    <textarea id="vocabulary" rows="2" maxlength="500" spellcheck="false" placeholder="Names, products, terms" aria-describedby="vocabulary-help"></textarea>
                 </div>
             </div>
             <div class="card setting-card choice-card">
                 <div class="setting-text">
-                    <label class="name" for="delete-old">Delete old recordings</label>
+                    <div class="name-row">
+                        <label class="name" for="delete-old">Delete old recordings</label>
+                        <button type="button" class="help" popovertarget="delete-help" popovertargetaction="show" aria-label="More about this" aria-describedby="delete-help"></button>
+                    </div>
+                    <div popover class="help-text" id="delete-help">Recordings that old go to the Recycle Bin with their transcripts.</div>
                     <select id="delete-after" aria-label="Older than" hidden>
                         <option value="7">Older than 7 days</option>
                         <option value="14">Older than 14 days</option>
@@ -94,7 +122,7 @@
                     </select>
                     <span class="note" id="delete-note" aria-live="polite"></span>
                 </div>
-                <input type="checkbox" role="switch" id="delete-old" aria-label="Delete old recordings">
+                <input type="checkbox" role="switch" id="delete-old" aria-label="Delete old recordings" aria-describedby="delete-help">
             </div>
         </div>
     </section>
@@ -104,11 +132,14 @@
         <div class="card-stack">
             <label class="card setting-card" for="update-automatically">
                 <div class="setting-text">
-                    <span class="name">Update automatically</span>
-                    <span class="note">Typed Up looks for a new version every 30 minutes and installs it when you are away from the computer. Nothing about you or your recordings is sent.</span>
+                    <div class="name-row">
+                        <span class="name">Update automatically</span>
+                        <button type="button" class="help" popovertarget="update-automatically-help" popovertargetaction="show" aria-label="More about this" aria-describedby="update-automatically-help"></button>
+                    </div>
                 </div>
-                <input type="checkbox" role="switch" id="update-automatically" aria-label="Update automatically">
+                <input type="checkbox" role="switch" id="update-automatically" aria-label="Update automatically" aria-describedby="update-automatically-help">
             </label>
+            <div popover class="help-text" id="update-automatically-help">Typed Up looks for a new version every 30 minutes and installs it when you are away from the computer. Nothing about you or your recordings is sent.</div>
             <div class="card setting-card" aria-live="polite">
                 <div class="setting-text">
                     <span class="name" id="update-title"></span>
@@ -123,8 +154,11 @@
         <h2 id="help-heading" class="section-title">Help</h2>
         <div class="card setting-card">
             <div class="setting-text">
-                <span class="name">Diagnostics</span>
-                <span class="note">One file to send when something goes wrong: the app’s log and what is set up on this computer. No audio, no transcripts, no names of recordings.</span>
+                <div class="name-row">
+                    <span class="name">Diagnostics</span>
+                    <button type="button" class="help" popovertarget="diagnostics-help" popovertargetaction="show" aria-label="More about this" aria-describedby="diagnostics-help"></button>
+                </div>
+                <div popover class="help-text" id="diagnostics-help">One file to send when something goes wrong: the app’s log and what is set up on this computer. No audio, no transcripts, no names of recordings.</div>
                 <span class="note" id="diagnostics-status" role="status"></span>
             </div>
             <button type="button" id="open-log-folder">Open Log Folder</button>

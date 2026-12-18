@@ -23,6 +23,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Manager, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
+use typedup_core::language::tr;
 
 /// What the sign-in entry passes: started by Windows, so no window — only the tray icon.
 const BACKGROUND: &str = "--background";
@@ -61,6 +62,15 @@ pub fn ended(app: &AppHandle, why: &str) {
     if let Some(marker) = running_marker(app) {
         let _ = std::fs::remove_file(marker);
     }
+}
+
+/// The tray icon's menu in the language in use.
+pub fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
+    Menu::with_items(
+        app,
+        &[&item("open", tr("Open Typed Up"))?, &item("settings", tr("Settings…"))?, &item("quit", tr("Quit Typed Up"))?],
+    )
 }
 
 fn show_main(app: &AppHandle) {
@@ -135,6 +145,8 @@ fn main() {
             detect::call_status,
             detect::stop_recording,
             detect::start_recording,
+            settings::language,
+            settings::set_language,
             settings::set_auto_capture,
             settings::set_auto_transcribe,
             settings::set_vocabulary,
@@ -168,19 +180,16 @@ fn main() {
                 log::logger().flush();
                 default_hook(info);
             }));
+            settings::choose_language(app.handle());
             app.manage(detect::Status::default());
             // The queue first: a finished recording goes to it.
             app.manage(transcription::start(app.handle()));
             app.manage(recorder::start(app.handle()));
             app.manage(updates::Updates::new(settings::load(app.handle()).update_automatically));
-            let open = MenuItem::with_id(app, "open", "Open Typed Up", true, None::<&str>)?;
-            let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit Typed Up", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &settings, &quit])?;
             TrayIconBuilder::with_id("main")
                 .icon(app.default_window_icon().cloned().expect("the bundle carries an icon"))
                 .tooltip("Typed Up")
-                .menu(&menu)
+                .menu(&tray_menu(app.handle())?)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "open" => show_main(app),

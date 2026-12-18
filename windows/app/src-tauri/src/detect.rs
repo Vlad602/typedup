@@ -14,6 +14,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::recorder::{self, Command};
 use crate::settings;
 use typedup_core::debounce::{CallDebouncer, Event, Source};
+use typedup_core::language::{fill, tr};
 use typedup_core::sources::{active_sources, AudioUse, Kind, ALL};
 use typedup_core::stopped::{clock, StoppedCall, AT_LAUNCH, BEAT};
 use windows::core::Interface;
@@ -58,13 +59,13 @@ impl Call {
     fn shown(&self, auto_capture: bool) -> Shown {
         let who = name(self.source.as_deref());
         let text = match self {
-            Call { source: None, .. } => "Waiting for a call".into(),
-            Call { recording: true, quiet: true, .. } => format!("{who} went quiet"),
-            Call { recording: true, .. } => format!("Recording · {who}"),
-            Call { failed: true, .. } => format!("In a call · {who} · not recorded"),
-            Call { stopped: true, .. } => format!("In a call · {who} · recording stopped"),
-            _ if !auto_capture => format!("In a call · {who} · auto-capture off"),
-            _ => format!("In a call · {who}"),
+            Call { source: None, .. } => tr("Waiting for a call").into(),
+            Call { recording: true, quiet: true, .. } => fill("{} went quiet", &[&who]),
+            Call { recording: true, .. } => fill("Recording · {}", &[&who]),
+            Call { failed: true, .. } => fill("In a call · {} · not recorded", &[&who]),
+            Call { stopped: true, .. } => fill("In a call · {} · recording stopped", &[&who]),
+            _ if !auto_capture => fill("In a call · {} · auto-capture off", &[&who]),
+            _ => fill("In a call · {}", &[&who]),
         };
         Shown { text, live: self.source.is_some(), recording: self.recording, auto_capture }
     }

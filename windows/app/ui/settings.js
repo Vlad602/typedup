@@ -1,4 +1,5 @@
 // Settings (src/settings.rs): drawn from what the app says, and again whenever it says something changed.
+import { lang, t } from './language.js';
 const { invoke } = window.__TAURI__.core;
 const $ = (id) => document.getElementById(id);
 let action = null;
@@ -8,6 +9,7 @@ async function draw() {
     const s = await invoke('settings');
     $('version').textContent = s.version;
     $('open-at-login').checked = s.open_at_login;
+    $('language').value = s.language ?? '';
     $('update-automatically').checked = s.update_automatically;
     $('recordings-folder').textContent = s.recordings_folder;
     $('recordings-folder').title = s.recordings_folder;
@@ -30,12 +32,13 @@ async function draw() {
     $('delete-after').hidden = days === null;
     if (days !== null) $('delete-after').value = String(days);
     const due = days === null || s.delete_due_now === 0 ? ''
-        : ` ${s.delete_due_now === 1 ? '1 recording is' : `${s.delete_due_now} recordings are`} that old now: they go within the hour.`;
-    $('delete-note').textContent = `Moves recordings and transcripts older than ${days ?? 7} days to the Recycle Bin.${due}`;
+        : s.delete_due_now === 1 ? t('1 recording is that old now: it goes to the Recycle Bin within the hour.')
+        : t('{} recordings are that old now: they go to the Recycle Bin within the hour.', s.delete_due_now);
+    $('delete-note').textContent = due;
     const u = s.update;
     $('update-title').textContent = u.title;
     const checked = u.checked
-        ? `Checked ${new Date(u.checked).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}.`
+        ? t('Checked {}.', new Date(u.checked).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' }))
         : '';
     $('update-detail').textContent = [checked, u.detail].filter(Boolean).join(' ');
     action = u.action;
@@ -46,13 +49,16 @@ async function draw() {
 // A switch shows what took, not what was clicked: a refusal leaves it as it was.
 $('open-at-login').addEventListener('change', (e) =>
     invoke('set_open_at_login', { on: e.target.checked }).finally(draw));
+// What the app says in itself; the pages are drawn again by themselves (language.js).
+$('language').addEventListener('change', (e) =>
+    invoke('set_language', { language: e.target.value || null }).finally(draw));
 $('update-automatically').addEventListener('change', (e) =>
     invoke('set_update_automatically', { on: e.target.checked }).finally(draw));
 // A folder the app cannot write to is refused, and said so: the next call would not be recorded.
 const folderChange = (command) => {
     $('folder-error').hidden = true;
     invoke(command).catch((error) => {
-        $('folder-error').textContent = `That folder can’t be used: ${error}`;
+        $('folder-error').textContent = t('That folder can’t be used: {}', error);
         $('folder-error').hidden = false;
     }).finally(draw);
 };
@@ -89,13 +95,31 @@ $('save-diagnostics').addEventListener('click', async () => {
     $('save-diagnostics').disabled = true;
     try {
         const name = await invoke('save_diagnostics');
-        $('diagnostics-status').textContent = name ? `Saved as “${name}”. Send it to us with a few words on what went wrong.` : '';
+        $('diagnostics-status').textContent = name ? t('Saved as “{}”. Send it to us with a few words on what went wrong.', name) : '';
     } catch (error) {
-        $('diagnostics-status').textContent = `Not saved: ${error}`;
+        $('diagnostics-status').textContent = t('Not saved: {}', error);
     } finally {
         $('save-diagnostics').disabled = false;
     }
 });
 $('open-log-folder').addEventListener('click', () => invoke('open_log_folder'));
+// "?" at a name: its words on hover while the pointer is there; a click or the keyboard keeps them
+// until the next one, Esc or a click elsewhere.
+for (const button of document.querySelectorAll('.help')) {
+    const tip = button.popoverTargetElement;
+    let soon = null;
+    let kept = false;
+    const then = (act, after) => () => { clearTimeout(soon); soon = setTimeout(act, after); };
+    button.ariaLabel = `${button.previousElementSibling.textContent}: ${button.ariaLabel}`;
+    button.addEventListener('click', (e) => {
+        clearTimeout(soon);
+        if (kept) { e.preventDefault(); tip.hidePopover(); }
+        kept = !kept;
+    });
+    tip.addEventListener('toggle', (e) => { if (e.newState === 'closed') kept = false; });
+    button.addEventListener('mouseenter', then(() => tip.matches(':popover-open') || tip.showPopover({ source: button }), 200));
+    tip.addEventListener('mouseenter', () => clearTimeout(soon));
+    for (const part of [button, tip]) part.addEventListener('mouseleave', then(() => kept || tip.hidePopover(), 200));
+}
 window.__TAURI__.event.listen('settings-changed', draw);
 draw();

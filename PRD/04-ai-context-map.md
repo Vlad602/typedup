@@ -552,6 +552,19 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      выключены в сборке из исходников
     tauri.conf.json                  plugins.updater: открытый ключ обновлений, адрес списка — не менять
   app/ui/                          окна — HTML/CSS/JS без фреймворка в стиле Windows 11 Fluent 2 (index — главное, settings)
+                                   язык: ui/language.js — переводит страницу до показа (тело скрыто
+                                   до html[data-ready]) и даёт скриптам t('…', значения) и lang;
+                                   сменили язык — страница загружается заново. Скрипты окон —
+                                   модули (type="module"): для снимков нужен http-сервер, не file://
+                                   Описание настройки — не подписью, а «?»: <button class="help"
+                                   popovertarget="…-help"> у названия и <div popover class="help-text">
+                                   (у карточки-label — после неё, иначе нажатие в подсказке щёлкнет
+                                   переключателем). Наведение — в settings.js
+  core/src/language.rs, strings.json   язык приложения: таблица фраз «английский → ru, uk», tr() и
+                                   fill() для Rust, choose() — выбор человека или язык Windows.
+                                   Новая фраза: в коде — tr("…"), fill("… {}", &[…]) или t('…')
+                                   литералом, перевод — в strings.json; забыл — упадёт
+                                   the_table_has_what_the_app_says. В журнал tr() не писать
   tools/fake-call/                 «поддельный звонок» для стенда: держит микрофон и динамики открытыми N
                                    секунд; копией slack.exe — «Slack в звонке» для детекта
   tools/test-call/                 выдуманный звонок в формате записи (make.sh на Маке: голоса macOS, ffmpeg)

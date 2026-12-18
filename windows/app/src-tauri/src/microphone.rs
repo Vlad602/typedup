@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
+use typedup_core::language::tr;
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
 
 use crate::audio::{self, Stream};
@@ -61,7 +62,7 @@ const TEST_LENGTH: Duration = Duration::from_secs(10);
 #[tauri::command]
 pub fn test_microphone(app: AppHandle, id: Option<String>) -> Result<(), String> {
     if crate::recorder::recording(&app) {
-        return Err("Not during a recording.".into());
+        return Err(tr("Not during a recording.").into());
     }
     let mine = TEST.fetch_add(1, Ordering::SeqCst) + 1;
     std::thread::spawn(move || {
@@ -81,7 +82,7 @@ pub fn test_microphone(app: AppHandle, id: Option<String>) -> Result<(), String>
             log::warn!("[settings] microphone test: {error}");
         }
         if TEST.load(Ordering::SeqCst) == mine {
-            let _ = app.emit_to("settings", "microphone-test-ended", result.err().map(|_| "The microphone did not open."));
+            let _ = app.emit_to("settings", "microphone-test-ended", result.err().map(|_| tr("The microphone did not open.")));
         }
     });
     Ok(())

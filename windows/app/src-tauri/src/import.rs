@@ -13,6 +13,7 @@ use std::sync::Mutex;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use windows::core::HSTRING;
+use typedup_core::language::{fill, tr};
 use typedup_core::sides::{first_is_mix, Levels};
 use windows::Win32::Media::MediaFoundation::{
     MFAudioFormat_AAC, MFAudioFormat_PCM, MFCreateAttributes, MFCreateSinkWriterFromURL, MFCreateSourceReaderFromURL, MFMediaType_Audio,
@@ -64,7 +65,7 @@ pub fn import(app: &AppHandle, files: Vec<PathBuf>) {
         let turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let _ = app.emit("settings-changed", ()); // an open Settings says the update waits for the import
         let count = files.len();
-        tell(&app, if count == 1 { "Importing a file…".to_string() } else { format!("Importing {count} files…") }, false);
+        tell(&app, if count == 1 { tr("Importing a file…").to_string() } else { fill("Importing {} files…", &[&count]) }, false);
         let ready = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok().and_then(|_| MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET)) };
         let mut failed = 0;
         for file in &files {
@@ -89,11 +90,11 @@ pub fn import(app: &AppHandle, files: Vec<PathBuf>) {
 
 /// What the window says of the files that could not be read; nothing when all could.
 fn refused(failed: usize, count: usize) -> String {
-    const NEEDS: &str = "Typed Up needs audio or video with sound in it.";
+    let needs = tr("Typed Up needs audio or video with sound in it.");
     match failed {
         0 => String::new(),
-        1 if count == 1 => format!("That file could not be read. {NEEDS}"),
-        _ => format!("{failed} of {count} files could not be read. {NEEDS}"),
+        1 if count == 1 => format!("{} {needs}", tr("That file could not be read.")),
+        _ => format!("{} {needs}", fill("{} of {} files could not be read.", &[&failed, &count])),
     }
 }
 
@@ -192,7 +193,7 @@ unsafe fn convert(source: &Path, to: &Path) -> windows::core::Result<i64> {
 /// Windows' own open dialog for audio and video, several files at once. None when cancelled.
 fn pick_files(owner: Option<isize>) -> Option<Vec<PathBuf>> {
     use std::os::windows::ffi::OsStringExt;
-    use windows::core::w;
+    use windows::core::{w, PCWSTR};
     use windows::Win32::Foundation::HWND;
     use windows::Win32::System::Com::{
         CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
@@ -205,13 +206,14 @@ fn pick_files(owner: Option<isize>) -> Option<Vec<PathBuf>> {
         CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).ok().ok()?;
         let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
         dialog.SetOptions(dialog.GetOptions().ok()? | FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM).ok()?;
-        let _ = dialog.SetTitle(w!("Transcribe a file"));
+        let _ = dialog.SetTitle(&HSTRING::from(tr("Transcribe a file")));
+        let (sound, all) = (HSTRING::from(tr("Audio and video")), HSTRING::from(tr("All files")));
         let _ = dialog.SetFileTypes(&[
             COMDLG_FILTERSPEC {
-                pszName: w!("Audio and video"),
+                pszName: PCWSTR(sound.as_ptr()),
                 pszSpec: w!("*.m4a;*.mp3;*.wav;*.wma;*.aac;*.flac;*.mp4;*.m4v;*.mov;*.avi;*.wmv;*.3gp"),
             },
-            COMDLG_FILTERSPEC { pszName: w!("All files"), pszSpec: w!("*.*") },
+            COMDLG_FILTERSPEC { pszName: PCWSTR(all.as_ptr()), pszSpec: w!("*.*") },
         ]);
         dialog.Show(owner.map(|h| HWND(h as *mut _))).ok()?; // an error is "Cancel"
         let items = dialog.GetResults().ok()?;

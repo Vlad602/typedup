@@ -8,6 +8,7 @@ pub mod diagnostics;
 pub mod export;
 pub mod folders;
 pub mod graphics;
+pub mod language;
 pub mod level;
 pub mod meetings;
 pub mod mp4;

@@ -185,7 +185,7 @@ Teams Web и любой другой WebRTC-звонок во вкладке Chr
   (команда `transcript_text`, в буфер кладёт окно).
 - **Export…** — расшифровка файлом: **Markdown** (.md — в Notion, Confluence, Obsidian, в задачу),
   **SubRip subtitles** (.srt) или **WebVTT subtitles** (.vtt) — субтитры к видео экрана или в любой
-  плеер. Формат: на Маке — подменю «Export» с тремя пунктами, на Windows — список «Save as type» в
+  плеер. Формат: на Маке — подменю «Export» с тремя пунктами, на Windows — список «Save as type» (SubRip, WebVTT) в
   окне сохранения; предложенное имя — имя записи. Неактивен, пока транскрипта нет; на Windows — кнопка
   рядом с «Copy text» у готовой записи. Что выходит (`TranscriptExport` / `core::export`, одни и те же
   байты на обеих системах, образцы — `Fixtures/export`):
@@ -1464,6 +1464,7 @@ while.»
 (Мак: Picker «Older than»; Windows: список «Older than N days»). Подпись: «Moves recordings and transcripts
 older than 7 days to the Trash.» (Windows: «…to the Recycle Bin.»); если такие записи есть уже сейчас,
 к ней добавляется «3 recordings are that old now: they go within the hour.»
+На Windows сама подпись — под «?» у названия, а строка про уже старые записи видна и называет Корзину.
 - **Когда:** при запуске и потом раз в час (Мак — `Timer` в `AppState`, Windows — поток `cleanup::start`).
   Включение выключателя ничего не удаляет сразу: ближайший проход — в пределах часа.
 - **Что выбирается** (чистая функция: Мак `OldRecordings.due`, Windows `typedup_core::cleanup::due`;
@@ -1669,3 +1670,19 @@ Windows: установщик завершает все `typedup.exe` челов
 **Где:** Мак — `Sources/Recorder/Meetings.swift`, `Launch.main`, `RecordingsStore.init(base:readOnly:)`,
 `TimeFormat.dateString|durationString`; Windows — `core/src/meetings.rs`, `core/src/meetings-tools.json`,
 `app/src-tauri/src/meetings.rs`, `main.rs`, `settings::read_at`.
+
+## 31. Язык приложения (Windows)
+
+Settings → **General → Language**: «Same as Windows» (сначала), English, Русский, Українська. «Same as
+Windows» — язык, на котором показана сама Windows: русский, украинский, для остальных — английский.
+Выбор применяется сразу: окна рисуются заново, меню в трее, подсказка и заголовок настроек меняются тут же;
+хранится в `settings.json` (`language`; нет — как в Windows). Даты и дни недели — на том же языке.
+
+На языке приложения — всё, что оно показывает: окна, меню, причины отказов, окна выбора файла. По-английски
+остаются журнал, файл диагностики, имена записей «Meeting …» и слова «Что нового» из списка выпусков;
+причина ошибки от самой Windows приходит так, как её говорит Windows. На язык расшифровки выбор не влияет.
+
+**Описания настроек (Windows)** — в подсказке у «?» рядом с названием: при наведении — пока указатель
+на нём, по нажатию или с клавиатуры — до второго нажатия, Esc или щелчка мимо. На виду — состояние, ошибки и то, что случится скоро («Сейчас таких записей: 3…»).
+
+На Маке окна пока английские.

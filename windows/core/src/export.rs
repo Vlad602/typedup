@@ -12,8 +12,8 @@ pub enum Format {
     Vtt,
 }
 
-/// What the save dialog lists, in this order: the format's name and its file extension.
-pub const FORMATS: [(&str, &str); 3] = [("Markdown", "md"), ("SubRip subtitles", "srt"), ("WebVTT subtitles", "vtt")];
+/// What the save dialog lists, in this order: the format's name (the same in every language) and its file extension.
+pub const FORMATS: [(&str, &str); 3] = [("Markdown", "md"), ("SubRip", "srt"), ("WebVTT", "vtt")];
 
 impl Format {
     /// By the extension of the file the save dialog gave; anything else is Markdown.

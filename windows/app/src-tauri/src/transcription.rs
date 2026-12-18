@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
+use typedup_core::language::tr;
 
 use crate::{models, recorder, worker};
 
@@ -208,8 +209,8 @@ pub fn busy(app: &AppHandle) -> bool {
 /// What an update waits for here, as the Settings line says it.
 pub fn update_waits(app: &AppHandle) -> Option<&'static str> {
     with_state(app, |s| match s.model {
-        _ if s.running.is_some() => Some("It can be installed after the transcription."),
-        Model::Checking | Model::Downloading(_) => Some("It can be installed once speech recognition is ready."),
+        _ if s.running.is_some() => Some(tr("It can be installed after the transcription.")),
+        Model::Checking | Model::Downloading(_) => Some(tr("It can be installed once speech recognition is ready.")),
         _ => None,
     })
 }

@@ -1,6 +1,7 @@
 // The main window (index.html): the status card follows call detection (src/detect.rs) and stops or
 // starts a recording; the switch is auto-capture (src/settings.rs); the list
 // shows the Recordings folder (src/recordings.rs), as the Mac's "Recent recordings" does.
+import { lang, t } from './language.js';
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
@@ -9,7 +10,7 @@ const draw = ({ text, live, recording, auto_capture }) => {
     document.querySelector('.status-dot').classList.toggle('status-dot-live', recording);
     const note = document.querySelector('.status-note');
     note.hidden = live;
-    note.textContent = auto_capture ? 'Ready to record when a call starts.' : 'Calls are not recorded by themselves. The switch below turns it on.';
+    note.textContent = auto_capture ? t('Ready to record when a call starts.') : t('Calls are not recorded by themselves. The switch below turns it on.');
     document.getElementById('stop').hidden = !recording;
     document.getElementById('record').hidden = !live || recording;
     document.getElementById('auto-capture').checked = auto_capture;
@@ -17,20 +18,20 @@ const draw = ({ text, live, recording, auto_capture }) => {
 const status = () => invoke('call_status').then(draw);
 
 // The Mac's words and formats (RecordingsListView): "Nov 27, 2026, 09:00 · 12 min 05 s".
-const when = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long' });
+const when = new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const weekday = new Intl.DateTimeFormat(lang, { weekday: 'long' });
 const two = (n) => String(n).padStart(2, '0');
 const length = (seconds) => {
     const total = Math.round(seconds), h = Math.floor(total / 3600), m = Math.floor(total % 3600 / 60), s = total % 60;
-    return h > 0 ? `${h} h ${two(m)} min` : m > 0 ? `${m} min ${two(s)} s` : `${s} s`;
+    return h > 0 ? t('{} h {} min', h, two(m)) : m > 0 ? t('{} min {} s', m, two(s)) : t('{} s', s);
 };
 // Today, Yesterday, within a month "07.07 Tuesday", older "19.07.2006".
 const dayTitle = (day, today) => {
     const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
     // A month back as the Mac's calendar counts it: Mar 31 → Feb 28, not into March.
     const monthAgo = new Date(today.getFullYear(), today.getMonth() - 1, Math.min(today.getDate(), new Date(today.getFullYear(), today.getMonth(), 0).getDate()));
-    if (+day === +today) return 'Today';
-    if (+day === +yesterday) return 'Yesterday';
+    if (+day === +today) return t('Today');
+    if (+day === +yesterday) return t('Yesterday');
     const dm = `${two(day.getDate())}.${two(day.getMonth() + 1)}`;
     return day < monthAgo ? `${dm}.${day.getFullYear()}` : `${dm} ${weekday.format(day)}`;
 };
@@ -51,20 +52,20 @@ const icons = {
 let modelReady = false;
 // Running or waiting: its sign, a stop sign under the pointer (style.css); a click stops it.
 const stopButton = (className, title, svg, row) =>
-    button(`badge stops ${className}`, `${title}. Click to stop.`, svg + icons.stop, () => invoke('stop_transcript', { path: row.path }), `${title}. Stop transcribing`);
+    button(`badge stops ${className}`, t('{}. Click to stop.', title), svg + icons.stop, () => invoke('stop_transcript', { path: row.path }), t('{}. Stop transcribing', title));
 const badge = (row) => {
     switch (row.transcript) {
         case 'done':
-            return button('badge', 'Open transcription', icons.done, () => invoke('open_transcript', { path: row.path }));
+            return button('badge', t('Open transcription'), icons.done, () => invoke('open_transcript', { path: row.path }));
         case 'failed':
-            return button('badge badge-failed', 'Transcription failed. Click to retry.', icons.failed, () => invoke('retry_transcript', { path: row.path }), 'Retry transcription');
+            return button('badge badge-failed', t('Transcription failed. Click to retry.'), icons.failed, () => invoke('retry_transcript', { path: row.path }), t('Retry transcription'));
         // Left for the person ("Transcribe automatically" off): a click queues it.
         case 'none':
-            return button('badge', 'Transcribe', icons.transcribe, () => invoke('retry_transcript', { path: row.path }));
+            return button('badge', t('Transcribe'), icons.transcribe, () => invoke('retry_transcript', { path: row.path }));
         case 'running':
-            return stopButton('spinner', 'Transcribing', '', row);
+            return stopButton('spinner', t('Transcribing'), '', row);
         default:
-            return stopButton('', modelReady ? 'Transcription queued' : 'Waiting for speech recognition to be ready', icons.queued, row);
+            return stopButton('', modelReady ? t('Transcription queued') : t('Waiting for speech recognition to be ready'), icons.queued, row);
     }
 };
 const element = (tag, props) => Object.assign(document.createElement(tag), props);
@@ -90,10 +91,10 @@ const copy = async (text) => {
     }
 };
 const copyButton = (row) => {
-    const b = button('badge', 'Copy text', icons.copy, async () => {
+    const b = button('badge', t('Copy text'), icons.copy, async () => {
         await copy(`${row.name}\n${meta(row)}\n\n${await invoke('transcript_text', { path: row.path })}`);
-        Object.assign(b, { innerHTML: icons.copied, title: 'Copied', ariaLabel: 'Copied' });
-        setTimeout(() => Object.assign(b, { innerHTML: icons.copy, title: 'Copy text', ariaLabel: 'Copy text' }), 1500);
+        Object.assign(b, { innerHTML: icons.copied, title: t('Copied'), ariaLabel: t('Copied') });
+        setTimeout(() => Object.assign(b, { innerHTML: icons.copy, title: t('Copy text'), ariaLabel: t('Copy text') }), 1500);
     });
     return b;
 };
@@ -108,22 +109,22 @@ const exportSay = (path, said) => {
 };
 const exportButton = (row) => {
     const said = exportSaid.get(row.path);
-    return button(`badge${said?.failed ? ' badge-failed' : ''}`, said?.title ?? 'Export…', said?.svg ?? icons.export, async () => {
+    return button(`badge${said?.failed ? ' badge-failed' : ''}`, said?.title ?? t('Export…'), said?.svg ?? icons.export, async () => {
         exportSaid.delete(row.path);
         try {
             if (!await invoke('export_transcript', { path: row.path, heading: meta(row) })) return exportSay(row.path, null);
-            const done = { svg: icons.copied, title: 'Exported' };
+            const done = { svg: icons.copied, title: t('Exported') };
             exportSay(row.path, done);
             setTimeout(() => exportSaid.get(row.path) === done && exportSay(row.path, null), 1500);
         } catch (error) {
-            exportSay(row.path, { svg: icons.failed, title: `Couldn’t export. ${error}`, failed: true });
+            exportSay(row.path, { svg: icons.failed, title: t('Couldn’t export. {}', error), failed: true });
         }
     });
 };
 
 // "Nov 27, 2026, 09:00 · 12 min 05 s", and how far its transcription is while it runs.
 const meta = (row) => `${when.format(new Date(row.started))} · ${length(row.seconds)}` +
-    (row.progress == null ? '' : ` · Transcribing: ${row.progress}%`);
+    (row.progress == null ? '' : ` · ${t('Transcribing: {}%', row.progress)}`);
 // The running row, for its percent (src/transcription.rs tells it without a new look at the list).
 let running = null;
 
