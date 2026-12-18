@@ -18,7 +18,7 @@ use std::io::{BufRead, BufReader};
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -40,8 +40,8 @@ use windows::Win32::System::JobObjects::{
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 use windows::Win32::System::Threading::{
-    GetCurrentProcess, ProcessPowerThrottling, SetPriorityClass, SetProcessInformation, BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW,
-    NORMAL_PRIORITY_CLASS, PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+    GetCurrentProcess, ProcessPowerThrottling, SetProcessInformation, BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW,
+    PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
     PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, PROCESS_POWER_THROTTLING_STATE,
 };
 
@@ -52,23 +52,23 @@ const LINE_GAP: f64 = 1.5;
 // MARK: - The app's side
 
 /// Transcribes one recording in a worker and returns the text (empty: no speech). `progress` hears the
-/// whole job's percent as the worker tells it; `call_on`: a call or a recording is on (the worker then
-/// gives way to it). On a graphics card when there is one; failed there (a driver, its memory), the
-/// same recording again on the processor. `prompt`: the words from Settings for Whisper
-/// (`sides::prompt`), or empty. `built_in`: Settings' "Use built-in graphics".
+/// whole job's percent as the worker tells it; `stopped`: the person does not want it any more (the
+/// worker is then ended, an error). On a graphics card when there is one; failed there (a driver, its
+/// memory), the same recording again on the processor. `prompt`: the words from Settings for Whisper
+/// (`sides::prompt`), or empty. `built_in`: Settings' "Transcribe on the graphics chip".
 pub fn transcribe(
     model: &Path,
     audio: &Path,
     prompt: &str,
     built_in: bool,
     progress: impl Fn(u8) + Send + Sync + 'static,
-    call_on: impl Fn() -> bool,
+    stopped: impl Fn() -> bool,
 ) -> Result<String, String> {
     let progress = Arc::new(progress);
-    match run(model, audio, prompt, false, built_in, progress.clone(), &call_on) {
-        Err((error, true)) => {
+    match run(model, audio, prompt, false, built_in, progress.clone(), &stopped) {
+        Err((error, true)) if !stopped() => {
             log::warn!("[transcribe] {error} on the graphics card; again on the processor");
-            run(model, audio, prompt, true, false, progress, &call_on).map_err(|(error, _)| error)
+            run(model, audio, prompt, true, false, progress, &stopped).map_err(|(error, _)| error)
         }
         done => done.map_err(|(error, _)| error),
     }
@@ -83,7 +83,7 @@ fn run(
     cpu: bool,
     built_in: bool,
     progress: Arc<impl Fn(u8) + Send + Sync + 'static>,
-    call_on: &impl Fn() -> bool,
+    stopped: &impl Fn() -> bool,
 ) -> Result<String, (String, bool)> {
     let out = std::env::temp_dir().join(format!("typedup-{}.txt", std::process::id()));
     let limit = time_limit(audio);
@@ -99,6 +99,9 @@ fn run(
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
+        // All the time, not only while a call is on: alone on the computer it is as fast as at normal
+        // priority (0.89 and 0.86 of the call's length a side, one job of 2026-12-01), and at normal it
+        // slows down what the person does meanwhile.
         .creation_flags(CREATE_NO_WINDOW.0 | BELOW_NORMAL_PRIORITY_CLASS.0)
         .spawn()
         .map_err(|e| (format!("the transcription process did not start: {e}"), false))?;
@@ -138,15 +141,10 @@ fn run(
             }
         })
     });
-    let mut low = true; // as started
     let status = loop {
-        if call_on() != low {
-            low = !low;
-            set_priority(&child, low);
-        }
         match child.try_wait() {
             Ok(Some(status)) => break Some(status),
-            Ok(None) if started.elapsed() < limit => std::thread::sleep(Duration::from_millis(500)),
+            Ok(None) if started.elapsed() < limit && !stopped() => std::thread::sleep(Duration::from_millis(500)),
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -158,8 +156,9 @@ fn run(
         let _ = lines.join();
     }
     let seconds = started.elapsed().as_secs();
-    log::info!("[transcribe] process ended after {seconds} s: {}", status.map_or("stopped by the time limit".into(), |s| s.to_string()));
+    log::info!("[transcribe] process ended after {seconds} s: {}", status.map_or("stopped".into(), |s| s.to_string()));
     let result = match status {
+        None if started.elapsed() < limit => Err("the transcription process was stopped".into()),
         None => Err(format!("the transcription process took longer than {} min and was stopped", limit.as_secs() / 60)),
         Some(status) if !status.success() => {
             Err(format!("the transcription process ended with code {:#x} after {seconds} s", status.code().unwrap_or(-1)))
@@ -168,16 +167,6 @@ fn run(
     };
     let _ = std::fs::remove_file(&out);
     result.map_err(|error| (error, on_gpu.load(Ordering::Relaxed)))
-}
-
-/// Below normal only while a call or a recording is on: the call comes first, and the rest of the time
-/// the transcription runs at full speed (2026-11-30: idle, it crawled until the next call).
-fn set_priority(child: &Child, low: bool) {
-    let class = if low { BELOW_NORMAL_PRIORITY_CLASS } else { NORMAL_PRIORITY_CLASS };
-    match unsafe { SetPriorityClass(HANDLE(child.as_raw_handle()), class) } {
-        Ok(()) => log::info!("[transcribe] priority {}", if low { "below normal: a call is on" } else { "normal: no call" }),
-        Err(error) => log::warn!("[transcribe] priority not changed: {error}"),
-    }
 }
 
 /// Generous — a net for a worker that hangs, not a deadline: half an hour plus six times the call. A
@@ -216,7 +205,7 @@ fn job() -> Option<HANDLE> {
 const VULKAN_LINE: &str = "device: looking for a graphics card";
 const GPU_LINE: &str = "device: graphics card ";
 const CPU_LINE: &str = "device: the processor";
-/// The worker's argument for Settings' "Use built-in graphics".
+/// The worker's argument for Settings' "Transcribe on the graphics chip".
 const BUILT_IN: &str = "--built-in-graphics";
 
 /// The graphics card to run on: its place among ggml's graphics devices (whisper.cpp's `gpu_device`) and
@@ -367,8 +356,7 @@ fn transcribe_file(model: &Path, audio: &Path, prompt: &str, cpu: bool, built_in
         ..Default::default()
     };
     let context = WhisperContext::new_with_params(model, settings).map_err(|e| format!("the speech model: {e}"))?;
-    // Each core, at most 8 (more hardly helps): the process runs below normal while a call is on
-    // (`set_priority`). On a graphics card they do what is left on the processor.
+    // Each core, at most 8 (more hardly helps): the process runs below normal priority. On a graphics card they do what is left on the processor.
     let threads = physical_cores().clamp(1, 8);
     eprintln!("model loaded in {:.1} s", loading.elapsed().as_secs_f64());
     // Why it is as fast as it is: the numbers that decide the threads and the model.

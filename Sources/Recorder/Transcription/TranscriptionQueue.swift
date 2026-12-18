@@ -24,6 +24,9 @@ actor TranscriptionQueue {
 
     private var pending: [Job] = []
     private var draining = false
+    /// The job being done, until its transcript is about to be written; nil as well once stopped.
+    private var current: UUID?
+    private var work: Task<String, Error>?
     private let resolvePaths: PathResolver
     private let onStatus: @Sendable (UUID, TranscriptStatus) async -> Void
 
@@ -39,6 +42,21 @@ actor TranscriptionQueue {
         Task { await drain() }
     }
 
+    /// "Stop transcribing": out of the queue, or its process stopped. The next job starts once that
+    /// process is gone. Nothing to do when the transcript is already there.
+    func stop(_ id: UUID) async {
+        let waiting = pending.contains { $0.id == id }
+        pending.removeAll { $0.id == id }
+        if current == id {
+            current = nil
+            work?.cancel()
+        } else if !waiting {
+            return
+        }
+        Log.transcribe.notice("stopped \(id.uuidString, privacy: .public)")
+        await onStatus(id, .none)
+    }
+
     private func drain() async {
         guard !draining else { return }
         draining = true
@@ -46,6 +64,8 @@ actor TranscriptionQueue {
 
         while !pending.isEmpty {
             let job = pending.removeFirst()
+            current = job.id
+            defer { current = nil }
 
             // Every path is resolved live by id, never captured. A nil resolve means the
             // recording was deleted — drop the job silently (its status was already
@@ -62,9 +82,10 @@ actor TranscriptionQueue {
             // time. Instant once the models are ready; until then the job stays "queued".
             await ModelSetup.shared.run()
 
+            guard current == job.id else { continue }   // stopped meanwhile
             await onStatus(job.id, .running)
             do {
-                guard let audio = await resolvePaths(job.id)?.audio else { continue }
+                guard let audio = await resolvePaths(job.id)?.audio, current == job.id else { continue }
                 Log.transcribe.notice("started \(job.id.uuidString, privacy: .public)")
                 let startedAt = Date()
                 let owner = UserDefaults.standard.string(forKey: AppState.ownerNameKey) ?? ""
@@ -72,8 +93,15 @@ actor TranscriptionQueue {
                 // without it, the owner only.
                 let names = NameOptions(ownerName: owner,
                                         modelURL: AppState.findsNamesNow ? NameModelSetup.installedURL : nil)
-                let body = try await TranscriptionWorker.transcribe(
-                    audio: audio, names: names, whisperFolder: await ModelSetup.shared.whisperFolder)
+                let work = Task {
+                    try await TranscriptionWorker.transcribe(
+                        audio: audio, names: names, whisperFolder: await ModelSetup.shared.whisperFolder)
+                }
+                self.work = work
+                defer { self.work = nil }
+                let body = try await work.value
+                guard current == job.id else { continue }
+                current = nil   // too late to stop: the transcript is there
                 let data = Data((body.isEmpty ? "(no speech detected)\n" : body).utf8)
                 // Re-resolve the destination right before writing so a rename during the
                 // (long) transcription can't strand the .txt under the old name; drop it
@@ -84,6 +112,8 @@ actor TranscriptionQueue {
                 DiagnosticsLog.flush()
                 await onStatus(job.id, .done)
             } catch {
+                // Stopped (`stop` has said so), not failed. `current` is nil too when the file could not be written.
+                if error is CancellationError { continue }
                 Log.transcribe.error("failed for \(job.id.uuidString, privacy: .public): \(error.logCode, privacy: .public) \(String(describing: error), privacy: .private)")
                 DiagnosticsLog.flush()
                 await onStatus(job.id, .failed("\(error)"))

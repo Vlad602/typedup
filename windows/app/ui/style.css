@@ -456,6 +456,19 @@ main {
     .spinner::after { animation-duration: 2.4s; }
 }
 
+/* Running or waiting: the stop sign (the last glyph) takes the sign's place under the pointer. */
+.stops svg:last-child, .stops:is(:hover, :focus-visible) svg {
+    display: none;
+}
+
+.stops:is(:hover, :focus-visible) svg:last-child {
+    display: block;
+}
+
+.stops:is(:hover, :focus-visible)::after {
+    content: none;
+}
+
 /* ── Settings Window Layout ────────────────────────────────────────── */
 
 .settings main {
@@ -486,7 +499,7 @@ main {
 }
 
 /* Buttons stacked down the right edge share one width. */
-.setting-card > button {
+.setting-card > button, .picker-row > button {
     min-width: var(--trailing-width);
 }
 
@@ -714,6 +727,20 @@ input[type="checkbox"][role="switch"]:focus-visible {
 .microphone-card select, .choice-card select {
     width: 100%;
     margin-top: var(--space-1);
+}
+
+/* The picker with its button, on one line. */
+.picker-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    margin: var(--space-1) 0;
+}
+
+.microphone-card .picker-row select {
+    flex: 1;
+    min-width: 0;
+    margin-top: 0;
 }
 
 .balanced {

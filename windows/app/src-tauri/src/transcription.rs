@@ -23,6 +23,7 @@ pub struct Queue {
 #[derive(Default)]
 pub struct State {
     pub model: Model,
+    /// None as soon as it is stopped: its process then goes within a moment (`worker::run`).
     pub running: Option<PathBuf>,
     /// How far the running one is, in percent of the whole job (None: not told yet).
     pub progress: Option<u8>,
@@ -56,18 +57,26 @@ pub fn start(app: &AppHandle) -> Queue {
     std::thread::spawn(move || {
         let model = models::ready(&app, &shared, &retried);
         for audio in waiting {
+            let mut wanted = false;
             change(&app, &shared, |s| {
-                s.queued.remove(&audio);
-                (s.running, s.progress) = (Some(audio.clone()), None);
+                wanted = s.queued.remove(&audio);
+                if wanted {
+                    (s.running, s.progress) = (Some(audio.clone()), None);
+                }
             });
+            if !wanted {
+                continue; // stopped before its turn
+            }
             let (told, held, path) = (app.clone(), shared.clone(), audio.clone());
             let progress = move |percent| progress(&told, &held, &path, percent);
             let saved = crate::settings::load(&app);
             let prompt = typedup_core::sides::prompt(&saved.vocabulary);
-            let done = transcribe(&model, &audio, &prompt, saved.built_in_graphics, progress, || crate::detect::in_call(&app));
+            let stopped = || shared.lock().unwrap().running.is_none();
+            let done = transcribe(&model, &audio, &prompt, saved.built_in_graphics, progress, stopped);
             change(&app, &shared, |s| {
+                let stopped = s.running.is_none();
                 (s.running, s.progress) = (None, None);
-                if !done {
+                if !done && !stopped {
                     s.failed.insert(audio.clone());
                 }
             });
@@ -92,7 +101,13 @@ struct Progress {
 /// How far the running one is: the main window's row hears it by an event of its own, not a new look
 /// at every recording.
 fn progress(app: &AppHandle, state: &Mutex<State>, audio: &Path, percent: u8) {
-    state.lock().unwrap().progress = Some(percent);
+    {
+        let mut state = state.lock().unwrap();
+        if state.running.is_none() {
+            return; // stopped; its last lines
+        }
+        state.progress = Some(percent);
+    }
     let _ = app.emit("transcription-progress", Progress { path: audio.to_string_lossy().into_owned(), percent });
 }
 
@@ -118,6 +133,29 @@ pub fn retry(app: &AppHandle, audio: &Path) {
     if ask(app, audio) {
         log::info!("[transcribe] {} pressed", if failed { "Retry" } else { "Transcribe" });
     }
+}
+
+/// "Stop transcribing", of one running or waiting: left for "Transcribe", at the next start too.
+pub fn stop(app: &AppHandle, audio: &Path) {
+    let queue = app.state::<Queue>();
+    let mut stopped = false;
+    change(app, &queue.state, |s| {
+        let running = s.running.as_deref() == Some(audio);
+        if running {
+            (s.running, s.progress) = (None, None);
+        }
+        stopped = s.queued.remove(audio) || running;
+    });
+    if !stopped {
+        return; // done in the meantime
+    }
+    log::info!("[transcribe] Stop pressed");
+    let _ = crate::settings::update(app, |s| {
+        s.transcribe_requested.retain(|p| p != audio);
+        if !s.transcribe_when_asked.iter().any(|p| p == audio) {
+            s.transcribe_when_asked.push(audio.to_path_buf());
+        }
+    });
 }
 
 /// The person asked for this one (a click on its row, or a file of their own, `import.rs`): queued,
@@ -183,7 +221,7 @@ fn transcribe(
     prompt: &str,
     built_in: bool,
     progress: impl Fn(u8) + Send + Sync + 'static,
-    call_on: impl Fn() -> bool,
+    stopped: impl Fn() -> bool,
 ) -> bool {
     let name = audio.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let name = typedup_core::diagnostics::shown_name(&name);
@@ -193,8 +231,9 @@ fn transcribe(
         return true;
     }
     log::info!("[transcribe] {name}");
-    match worker::transcribe(model, audio, prompt, built_in, progress, call_on).and_then(|text| save(audio, &text)) {
+    match worker::transcribe(model, audio, prompt, built_in, progress, &stopped).and_then(|text| save(audio, &text)) {
         Ok(()) => log::info!("[transcribe] {name}: done in {} s", started.elapsed().as_secs()),
+        Err(_) if stopped() => log::info!("[transcribe] {name}: stopped after {} s", started.elapsed().as_secs()),
         Err(error) => {
             log::error!("[transcribe] {name}: {error}; tried again by Retry or at the next start");
             return false;

@@ -3,7 +3,7 @@
 /// The device to run on, as its place in the list (what whisper.cpp takes as `gpu_device`: it counts
 /// separate cards and graphics built into the processor alike). `built_in`: for each device in ggml's
 /// order, whether it is built into the processor. A separate card comes first; without one, the first
-/// built-in device, and only when Settings allow it ("Use built-in graphics"): it shares the
+/// built-in device, and only when Settings allow it ("Transcribe on the graphics chip"): it shares the
 /// computer's memory and draws its screen, and may be slower than the processor. None: the processor.
 pub fn pick(built_in: &[bool], allow_built_in: bool) -> Option<usize> {
     let separate = built_in.iter().position(|built_in| !built_in);

@@ -872,6 +872,16 @@ final class AppState {
         retryTranscript(recording)
     }
 
+    /// "Stop transcribing" clicked in a row, queued or running: left for "Transcribe", at the next
+    /// launch too. The queue says when the row is back to it.
+    func stopTranscribing(_ recording: Recording) {
+        if let idx = recordings.firstIndex(where: { $0.id == recording.id }) {
+            recordings[idx].transcribeWhenAsked = true
+            saveList(recordings)
+        }
+        Task { [transcriptionQueue] in await transcriptionQueue?.stop(recording.id) }
+    }
+
     // MARK: - Transcribe a file
 
     /// The line under "Recent recordings" about files being imported: "Importing a file…" while it
@@ -1290,6 +1300,7 @@ final class AppState {
         recordings.removeAll { $0.id == recording.id }
         transcriptStatus[recording.id] = nil
         saveList(recordings)
+        Task { [transcriptionQueue] in await transcriptionQueue?.stop(recording.id) }
     }
 
     /// Переименование записи: подобрать уникальное имя, перенести аудиофайл и

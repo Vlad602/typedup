@@ -44,10 +44,14 @@ const icons = {
     copy: icon('<rect x="5.5" y="5.5" width="8" height="8" rx="1"/><path d="M10.5 3.5V3a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/>'),
     copied: icon('<path d="m3.5 8.5 3 3 6-7"/>'),
     export: icon('<path d="M8 10V2.5M5 5.5l3-3 3 3"/><path d="M3 9.5v3a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-3"/>'),
+    stop: icon('<circle cx="8" cy="8" r="6"/><rect x="6" y="6" width="4" height="4" fill="currentColor"/>'),
     transcribe: icon('<path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1Z"/><path d="M8 5.5v4M6 7.5h4"/>'),
 };
 
 let modelReady = false;
+// Running or waiting: its sign, a stop sign under the pointer (style.css); a click stops it.
+const stopButton = (className, title, svg, row) =>
+    button(`badge stops ${className}`, `${title}. Click to stop.`, svg + icons.stop, () => invoke('stop_transcript', { path: row.path }), `${title}. Stop transcribing`);
 const badge = (row) => {
     switch (row.transcript) {
         case 'done':
@@ -58,11 +62,9 @@ const badge = (row) => {
         case 'none':
             return button('badge', 'Transcribe', icons.transcribe, () => invoke('retry_transcript', { path: row.path }));
         case 'running':
-            return element('span', { className: 'badge spinner', title: 'Transcribing', role: 'img', ariaLabel: 'Transcribing' });
-        default: {
-            const title = modelReady ? 'Transcription queued' : 'Waiting for speech recognition to be ready';
-            return element('span', { className: 'badge', title, role: 'img', ariaLabel: title, innerHTML: icons.queued });
-        }
+            return stopButton('spinner', 'Transcribing', '', row);
+        default:
+            return stopButton('', modelReady ? 'Transcription queued' : 'Waiting for speech recognition to be ready', icons.queued, row);
     }
 };
 const element = (tag, props) => Object.assign(document.createElement(tag), props);

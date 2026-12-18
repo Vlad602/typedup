@@ -496,7 +496,7 @@ windows/                           Typed Up для Windows (Rust + Tauri 2; пл
                                      Где идёт: сборка x64 — с Vulkan (whisper-rs `vulkan`, только
                                      x86_64 в Cargo.toml): первая отдельная видеокарта ggml → `use_gpu` и
                                      `gpu_device`, строка `device: graphics card <имя>`; встроенная в
-                                     процессор — только с «Use built-in graphics» из Settings
+                                     процессор — только с «Transcribe on the graphics chip» из Settings
                                      (`--built-in-graphics`, строка `built-in graphics: allowed`; выбор —
                                      core graphics::pick), иначе только называется (`…, not used`), тогда
                                      `device: the processor`. Упал воркер после `device: looking for a graphics card`
