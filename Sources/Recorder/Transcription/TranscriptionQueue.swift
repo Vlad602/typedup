@@ -72,7 +72,7 @@ actor TranscriptionQueue {
             // Every path is resolved live by id, never captured. A nil resolve means the
             // recording was deleted — drop the job silently (its status was already
             // cleared and its transcript trashed on delete), never resurrecting a `.txt`.
-            guard let transcript = await resolvePaths(job.id)?.transcript else { continue }
+            guard let transcript = await resolvePaths(job.id)?.transcript, current == job.id else { continue }
 
             if FileManager.default.fileExists(atPath: transcript.path) {
                 current = nil   // too late to stop it
