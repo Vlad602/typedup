@@ -1,4 +1,5 @@
 import Foundation
+import RecorderLogic
 
 /// Общие хелперы форматирования времени.
 enum TimeFormat {
@@ -28,6 +29,37 @@ enum TimeFormat {
         dateFormatter.string(from: date)
     }
 
+    // What the list shows, in the app's language; transcripts, exports and `Meetings` keep the English above.
+
+    /// Main thread only, like the views it is for.
+    private static var formatters: [String: DateFormatter] = [:]
+
+    /// `format` nil: the language's own date and time ("18 дек. 2026 г., 09:00").
+    static func shown(_ date: Date, as format: String? = nil) -> String {
+        let code = AppLanguage.shared.code
+        let formatter = formatters[code + (format ?? "")] ?? {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: code)
+            if let format { formatter.dateFormat = format }
+            else { (formatter.dateStyle, formatter.timeStyle) = (.medium, .short) }
+            formatters[code + (format ?? "")] = formatter
+            return formatter
+        }()
+        return formatter.string(from: date)
+    }
+
+    static func shownDate(_ date: Date) -> String {
+        AppLanguage.shared.code == "en" ? dateString(date) : shown(date)
+    }
+
+    static func shownDuration(_ duration: TimeInterval) -> String {
+        let total = Int(duration.rounded())
+        let (hours, minutes, seconds) = (total / 3600, (total % 3600) / 60, total % 60)
+        if hours > 0 { return tr("{} h {} min", hours, String(format: "%02d", minutes)) }
+        if minutes > 0 { return tr("{} min {} s", minutes, String(format: "%02d", seconds)) }
+        return tr("{} s", seconds)
+    }
+
     /// "1 h 05 min", "45 min 10 s", "48 s".
     static func durationString(_ duration: TimeInterval) -> String {
         let total = Int(duration.rounded())
@@ -38,4 +70,10 @@ enum TimeFormat {
         if minutes > 0 { return String(format: "%d min %02d s", minutes, seconds) }
         return String(format: "%d s", seconds)
     }
+}
+
+/// "2.5 GB" of `NameModelSetup`, in the app's language.
+func shownSize(_ english: String) -> String {
+    guard AppLanguage.shared.code != "en" else { return english }
+    return english.replacingOccurrences(of: "GB", with: tr("GB")).replacingOccurrences(of: ".", with: ",")
 }

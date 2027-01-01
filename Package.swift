@@ -137,6 +137,11 @@ let package = Package(
             name: "rename-test",
             dependencies: ["RecorderLogic"]
         ),
+        // The app's languages: every sentence translated, the table without leftovers.
+        .executableTarget(
+            name: "language-test",
+            dependencies: ["RecorderLogic"]
+        ),
         // Regression checks for CallDebouncer on a fake clock; runs with Command Line Tools.
         .executableTarget(
             name: "call-debounce-test",

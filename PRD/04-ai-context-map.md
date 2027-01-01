@@ -216,6 +216,11 @@ Sources/cleanup-test/main.swift  проверки OldRecordings: граница 
 Sources/import-test/main.swift   проверки FileImport («Transcribe a file…») на своих файлах во временной папке;
                                  аргумент — трёхдорожечная запись (windows/tools/test-call/test-call.m4a), дальше
                                  можно дать свои файлы и увидеть, что из них выйдет
+Sources/RecorderLogic/AppLanguage.swift   язык приложения и tr(): фраза на экране — только tr("English {}", …),
+                                 перевод — в Resources/strings.json; забыл — упадёт language-test. Не для того,
+                                 что уходит в файлы, журнал и MCP. Строка в `static let` не сменит язык — var.
+Resources/{en,ru,uk}.lproj       вопросы macOS о разрешениях; по ним macOS знает, какие языки есть
+Sources/language-test/main.swift все фразы переведены, лишних нет (swift run language-test)
 Sources/export-test/main.swift   проверки TranscriptExport по образцам Fixtures/export (swift run export-test)
 Fixtures/export/                 образцы «Export…»: <случай>.txt (расшифровка) и что из неё должно выйти — .md, .srt, .vtt.
                                  Их читают обе проверки (export-test и cargo test -p typedup-core); сверка побайтная,

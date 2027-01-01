@@ -94,6 +94,10 @@ if [[ ! -f "$ICON" ]]; then
     iconutil -c icns "$ROOT/Resources/AppIcon.iconset" -o "$ICON"
 fi
 cp "$ICON" "$APP/Contents/Resources/AppIcon.icns"
+# The app's other languages (Sources/RecorderLogic/AppLanguage.swift); the .lproj folders hold the
+# permission questions and tell macOS which languages the app has.
+cp "$ROOT/Resources/strings.json" "$APP/Contents/Resources/"
+cp -R "$ROOT/Resources/"{en,ru,uk}.lproj "$APP/Contents/Resources/"
 # The public keys of releases: an update is taken only from a list signed by one of them. The keys
 # alone — the file's notes for developers stay here.
 grep -v '^#' "$ROOT/Resources/release-keys.txt" > "$APP/Contents/Resources/release-keys.txt" || true

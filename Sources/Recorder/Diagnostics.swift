@@ -24,6 +24,7 @@ enum Diagnostics {
 
         out.section("App")
         out.row("Version", AppInfo.display)
+        out.row("Language", AppLanguage.shared.code)
         out.row("Bundle id", Bundle.main.bundleIdentifier ?? "none")
         out.row("Installed", installed)
         out.row("Running for", duration(now.timeIntervalSince(app.launchedAt))
@@ -300,7 +301,7 @@ extension AppState {
         panel.allowedContentTypes = [.zip]
         panel.canCreateDirectories = true
         panel.directoryURL = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
-        panel.message = "A file to send when something goes wrong. No audio and no transcripts are in it."
+        panel.message = tr("A file to send when something goes wrong. No audio and no transcripts are in it.")
         guard panel.runModal() == .OK, let destination = panel.url else { return }
 
         let summary = Diagnostics.summary(self)
@@ -317,7 +318,7 @@ extension AppState {
                 Log.app.error("diagnostics not saved: \(error.logCode, privacy: .public) \(String(describing: error), privacy: .private)")
                 let alert = NSAlert()
                 alert.alertStyle = .warning
-                alert.messageText = "Couldn’t save the diagnostics file"
+                alert.messageText = tr("Couldn’t save the diagnostics file")
                 alert.informativeText = error.localizedDescription
                 alert.runModal()
             }
