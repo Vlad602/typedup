@@ -1,5 +1,6 @@
 import SwiftUI
 import ScreenCaptureKit
+import RecorderLogic
 
 /// In-app picker for choosing what to screen-record — a whole display or a single
 /// window. Shows a still preview thumbnail of each target (captured via
@@ -22,9 +23,9 @@ struct ScreenPickerView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Record screen").font(.headline)
+                Text(tr("Record screen")).font(.headline)
                 Spacer()
-                Button("Cancel") { onCancel() }
+                Button(tr("Cancel")) { onCancel() }
                     .keyboardShortcut(.cancelAction)
             }
             .padding(12)
@@ -52,14 +53,14 @@ struct ScreenPickerView: View {
 
             HStack {
                 Text(!app.screenRecordingAllowed ? ""   // nothing to select yet: `screenPermission`
-                     : selectedID == nil ? "Select a screen or window to preview it"
-                                         : "Confirm what you're about to record")
+                     : selectedID == nil ? tr("Select a screen or window to preview it")
+                                         : tr("Confirm what you're about to record"))
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button {
                     if let selectedFilter { onSelect(selectedFilter) }
                 } label: {
-                    Text("Record").frame(minWidth: 64)
+                    Text(tr("Record")).frame(minWidth: 64)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.red)
@@ -106,11 +107,11 @@ struct ScreenPickerView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 6) {
                 if !screens.isEmpty {
-                    sectionHeader("Screens")
+                    sectionHeader(tr("Screens"))
                     ForEach(screens) { target in row(target) }
                 }
                 if !windows.isEmpty {
-                    sectionHeader("Windows")
+                    sectionHeader(tr("Windows"))
                     ForEach(windows) { target in row(target) }
                 }
             }
@@ -151,7 +152,7 @@ struct ScreenPickerView: View {
             let ownBundleID = Bundle.main.bundleIdentifier
             screens = content.displays.enumerated().map { index, display in
                 PickTarget(id: "d:\(display.displayID)",
-                           title: content.displays.count > 1 ? "Screen \(index + 1)" : "Screen",
+                           title: content.displays.count > 1 ? tr("Screen {}", index + 1) : tr("Screen"),
                            subtitle: "\(display.width) × \(display.height)",
                            size: CGSize(width: display.width, height: display.height),
                            filter: SCContentFilter(display: display, excludingApplications: [], exceptingWindows: []))
@@ -169,14 +170,14 @@ struct ScreenPickerView: View {
                 }
                 .map { window in
                     PickTarget(id: "w:\(window.windowID)",
-                               title: window.owningApplication?.applicationName ?? "Window",
+                               title: window.owningApplication?.applicationName ?? tr("Window"),
                                subtitle: window.title ?? "",
                                size: window.frame.size,
                                filter: SCContentFilter(desktopIndependentWindow: window))
                 }
             loading = false
         } catch {
-            loadError = "Couldn't load screens and windows. Close this and try again."
+            loadError = tr("Couldn't load screens and windows. Close this and try again.")
             loading = false
         }
     }
@@ -187,22 +188,23 @@ struct ScreenPickerView: View {
     @ViewBuilder private var screenPermission: some View {
         VStack(spacing: 10) {
             Image(systemName: "rectangle.dashed.badge.record").font(.system(size: 28)).foregroundStyle(.secondary)
-            Text("A video of the screen needs macOS’s Screen Recording permission. The call’s sound doesn’t.")
+            Text(tr("A video of the screen needs macOS’s Screen Recording permission. The call’s sound doesn’t."))
                 .multilineTextAlignment(.center)
             if app.screenRecordingNeedsRestart {
-                Text("Switched on. \(AppInfo.name) has to restart to use it.\(app.isRecording ? " This recording stops there and is saved." : "")")
+                Text(tr("Switched on. {} has to restart to use it.", AppInfo.name)
+                     + (app.isRecording ? " " + tr("This recording stops there and is saved.") : ""))
                     .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                Button("Restart \(AppInfo.name)") { app.restartForScreenRecording() }
+                Button(tr("Restart {}", AppInfo.name)) { app.restartForScreenRecording() }
                     .buttonStyle(.borderedProminent)
             } else if app.screenRecordingAsked {
-                Text("Turn on \(AppInfo.name) in System Settings → Privacy & Security → Screen & System Audio Recording.")
+                Text(tr("Turn on {} in System Settings → Privacy & Security → Screen & System Audio Recording.", AppInfo.name))
                     .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                Button("Open Settings…") { app.requestScreenRecording() }
+                Button(tr("Open Settings…")) { app.requestScreenRecording() }
                 // The way out if the check for the switch ever misses it: never a dead end.
-                Button("Already on? Restart \(AppInfo.name)") { app.restartForScreenRecording() }
+                Button(tr("Already on? Restart {}", AppInfo.name)) { app.restartForScreenRecording() }
                     .buttonStyle(.link)
             } else {
-                Button("Allow…") { app.requestScreenRecording() }
+                Button(tr("Allow…")) { app.requestScreenRecording() }
             }
         }
         .fixedSize(horizontal: false, vertical: true)

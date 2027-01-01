@@ -151,8 +151,11 @@ open -n "Typed Up.app" --args --self-test-recording 8
 # (закрыть основной экземпляр; у терминала нет права записи экрана, это единственный способ увидеть вёрстку):
 "Typed Up.app/Contents/MacOS/TypedUp" --self-test-snapshots /tmp/shots
 
+# То же на другом языке: … --self-test-snapshots /tmp/shots -AppleLanguages "(ru)"; все ли фразы переведены:
+swift run language-test
+
 # Картинки для сайта — окна на выдуманных записях и превью ссылки (закрыть основной экземпляр):
-"Typed Up.app/Contents/MacOS/TypedUp" --self-test-site-shots Site/assets/shots
+"Typed Up.app/Contents/MacOS/TypedUp" --self-test-site-shots Site/assets/shots -AppleLanguages "(en)"
 
 # Логи приложения (запуск, детект, старт/стоп записи, язык, итог разбивки по голосам, ошибки):
 log show --last 1h --info --predicate 'subsystem == "app.typedup.mac"'

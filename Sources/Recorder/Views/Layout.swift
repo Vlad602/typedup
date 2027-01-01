@@ -42,7 +42,8 @@ struct LabelWithNote: View {
 
     init(_ title: String, note: String) {
         self.title = title
-        self.note = note
+        // No short word left alone on the last line.
+        self.note = note.replacingOccurrences(of: " (\\S{1,6})$", with: "\u{00A0}$1", options: .regularExpression)
     }
 
     var body: some View {

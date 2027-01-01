@@ -1,4 +1,5 @@
 import SwiftUI
+import RecorderLogic
 
 struct ContentView: View {
     @Environment(AppState.self) private var app
@@ -19,7 +20,7 @@ struct ContentView: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.borderless)
-                .help("Settings")
+                .help(tr("Settings"))
             }
             // On the header, not next to the screen picker's sheet below: one view, one sheet.
             .sheet(isPresented: $app.setupVisible) {
@@ -37,8 +38,8 @@ struct ContentView: View {
 
             HStack {
                 VStack(alignment: .leading, spacing: Layout.noteSpacing) {
-                    Text("Auto-capture meetings").fontWeight(.medium)
-                    Text("Automatically record meetings and calls")
+                    Text(tr("Auto-capture meetings")).fontWeight(.medium)
+                    Text(tr("Automatically record meetings and calls"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

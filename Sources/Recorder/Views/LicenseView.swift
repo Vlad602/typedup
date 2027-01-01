@@ -12,16 +12,16 @@ struct LicenseView: View {
         let license = app.license
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(license.standing == .trialEnded ? "The free trial has ended" : "Enter your license key")
+                Text(license.standing == .trialEnded ? tr("The free trial has ended") : tr("Enter your license key"))
                     .font(.system(.title2, design: .rounded).weight(.bold))
                 Text(license.standing == .trialEnded
-                     ? "New calls are not recorded until \(AppInfo.name) has a license. What you have recorded stays, with its transcripts."
-                     : "Bought \(AppInfo.name)? The key is in the email from the store.")
+                     ? tr("New calls are not recorded until {} has a license. What you have recorded stays, with its transcripts.", AppInfo.name)
+                     : tr("Bought {}? The key is in the email from the store.", AppInfo.name))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            TextField("License key", text: $key, prompt: Text("XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX"))
+            TextField(tr("License key"), text: $key, prompt: Text("XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX"))
                 .textFieldStyle(.roundedBorder)
                 .font(.system(.body, design: .monospaced))
                 .labelsHidden()
@@ -34,21 +34,21 @@ struct LicenseView: View {
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("The key is checked with the store once, now. Nothing else is sent, and \(AppInfo.name) never asks again.")
+                Text(tr("The key is checked with the store once, now. Nothing else is sent, and {} never asks again.", AppInfo.name))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             HStack(spacing: 10) {
-                Button("Buy a License…") { license.buy() }
+                Button(tr("Buy a License…")) { license.buy() }
                 Spacer(minLength: 0)
                 if license.activating {
                     ProgressView().controlSize(.small)
                 }
-                Button("Cancel") { close() }
+                Button(tr("Cancel")) { close() }
                     .keyboardShortcut(.cancelAction)
-                Button("Activate") { activate() }
+                Button(tr("Activate")) { activate() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(License.tidy(key).isEmpty || license.activating)
             }
@@ -69,15 +69,15 @@ struct LicenseView: View {
     static func text(for problem: Licensing.Problem) -> String {
         switch problem {
         case .unknownKey:
-            return "The store doesn’t know this key. Check it against the email. It is easiest to copy and paste it whole."
+            return tr("The store doesn’t know this key. Check it against the email. It is easiest to copy and paste it whole.")
         case .disabled:
-            return "This key has been switched off at the store. Write to us if that is a mistake."
+            return tr("This key has been switched off at the store. Write to us if that is a mistake.")
         case .refunded:
-            return "The purchase behind this key was refunded, so the key no longer works."
+            return tr("The purchase behind this key was refunded, so the key no longer works.")
         case .noConnection:
-            return "The store couldn’t be reached. Check the connection and try again."
+            return tr("The store couldn’t be reached. Check the connection and try again.")
         case .unexpected:
-            return "The store didn’t give an answer about the key. Try again a little later."
+            return tr("The store didn’t give an answer about the key. Try again a little later.")
         }
     }
 }
@@ -94,8 +94,8 @@ struct LicenseRow: View {
             LabelWithNote(line.title, note: line.detail)
             Spacer(minLength: Layout.trailingGap)
             if line.buttons {
-                Button("Buy…") { app.license.buy() }
-                Button("Enter Key…") { showsKeyEntry = true }
+                Button(tr("Buy…")) { app.license.buy() }
+                Button(tr("Enter Key…")) { showsKeyEntry = true }
             }
         }
         // On the row, not on the form: the form has a sheet of its own (Acknowledgements).
@@ -109,18 +109,18 @@ struct LicenseRow: View {
         switch standing {
         case .trial(let days):
             return (trialTitle(days),
-                    "After it, new calls are not recorded until \(name) has a license. What you have recorded stays.", true)
+                    tr("After it, new calls are not recorded until {} has a license. What you have recorded stays.", name), true)
         case .trialEnded:
-            return ("The free trial has ended",
-                    "New calls are not recorded. What you have recorded stays, with its transcripts.", true)
+            return (tr("The free trial has ended"),
+                    tr("New calls are not recorded. What you have recorded stays, with its transcripts."), true)
         case .licensed:
-            return ("Licensed", "Thank you for buying \(name)." + (key.map { " Key \($0)." } ?? ""), false)
+            return (tr("Licensed"), tr("Thank you for buying {}.", name) + (key.map { " " + tr("Key {}.", $0) } ?? ""), false)
         case .notSold:
-            return ("No license needed", "This copy of \(name) has no trial and no limits.", false)
+            return (tr("No license needed"), tr("This copy of {} has no trial and no limits.", name), false)
         }
     }
 
     static func trialTitle(_ days: Int) -> String {
-        days == 1 ? "Free trial: the last day" : "Free trial: \(days) days left"
+        days == 1 ? tr("Free trial: the last day") : tr("Free trial: {} days left", days)
     }
 }

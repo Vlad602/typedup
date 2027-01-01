@@ -457,18 +457,18 @@ final class AppState {
             // Show the destination when it isn't the default folder, so it's visible
             // that a per-source rule (§19) is in effect for the running recording.
             let into = currentFolder.map { " → \($0.lastPathComponent)" } ?? ""
-            if isCallQuiet && !isPaused { return "Call went quiet, waiting for it" + into }
-            return (isPaused ? "Recording paused" : "Recording") + into
+            if isCallQuiet && !isPaused { return tr("Call went quiet, waiting for it") + into }
+            return (isPaused ? tr("Recording paused") : tr("Recording")) + into
         }
         let via = activeMeetingName.map { " · \($0)" } ?? ""
         // The free trial is over and there is no license: said first — it is why nothing is recorded.
         if !license.standing.allowsRecording {
-            return isMeetingActive ? "Meeting in progress\(via) · not recorded" : "Free trial ended: calls are not recorded"
+            return isMeetingActive ? tr("Meeting in progress{} · not recorded", via) : tr("Free trial ended: calls are not recorded")
         }
-        if isMeetingActive && !autoCapture { return "Meeting in progress\(via) · auto-capture off" }
-        if isMeetingActive && userStoppedCurrentCall { return "Meeting in progress\(via) · recording stopped" }
-        if isMeetingActive { return "Meeting detected\(via)…" }
-        return "No active meeting"
+        if isMeetingActive && !autoCapture { return tr("Meeting in progress{} · auto-capture off", via) }
+        if isMeetingActive && userStoppedCurrentCall { return tr("Meeting in progress{} · recording stopped", via) }
+        if isMeetingActive { return tr("Meeting detected{}…", via) }
+        return tr("No active meeting")
     }
 
     var elapsedString: String { TimeFormat.clock(elapsed) }
@@ -502,8 +502,8 @@ final class AppState {
             recorder.stop()
             try? FileManager.default.removeItem(at: url)
             lastErrorText = recorder.engine == .coreAudio
-                ? "Couldn't start recording. Allow Microphone and System Audio Recording in System Settings → Privacy & Security, then start the meeting again."
-                : "Couldn't start recording. Grant Microphone and “Screen & System Audio Recording” in System Settings → Privacy & Security, then start the meeting again."
+                ? tr("Couldn't start recording. Allow Microphone and System Audio Recording in System Settings → Privacy & Security, then start the meeting again.")
+                : tr("Couldn't start recording. Grant Microphone and “Screen & System Audio Recording” in System Settings → Privacy & Security, then start the meeting again.")
             if recorder.engine == .coreAudio { verifySystemAudioSoon() }
             return
         }
@@ -743,7 +743,7 @@ final class AppState {
             lastErrorText = nil
         } catch {
             Log.screen.error("failed to start screen recording: \(String(describing: error), privacy: .public)")
-            lastErrorText = "Couldn't start screen recording. Check “Screen & System Audio Recording” in System Settings → Privacy & Security, then try again."
+            lastErrorText = tr("Couldn't start screen recording. Check “Screen & System Audio Recording” in System Settings → Privacy & Security, then try again.")
         }
     }
 
@@ -753,7 +753,7 @@ final class AppState {
         guard isRecording, screenRecorder != nil, screenCaptureState == .capturing else { return }
         screenRecorder?.switchToPlaceholder()
         screenCaptureState = .placeholder
-        lastErrorText = "Screen capture stopped (window closed or permission changed). Recording continues. Re-enable screen capture when ready."
+        lastErrorText = tr("Screen capture stopped (window closed or permission changed). Recording continues. Re-enable screen capture when ready.")
     }
 
     func export(_ recording: Recording) { store.export(recording) }
@@ -901,7 +901,7 @@ final class AppState {
         panel.allowedContentTypes = [.audio, .movie]
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
-        panel.prompt = "Transcribe"
+        panel.prompt = tr("Transcribe")
         let chosen: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard response == .OK else { return }
             self?.importFiles(panel.urls)
@@ -925,7 +925,7 @@ final class AppState {
         importing = Task {
             defer { importsRunning -= 1 }
             await before?.value
-            importNote = files.count == 1 ? "Importing a file…" : "Importing \(files.count) files…"
+            importNote = files.count == 1 ? tr("Importing a file…") : tr("Importing {} files…", files.count)
             importRefused = false
             var refused = 0
             for file in files {
@@ -961,11 +961,11 @@ final class AppState {
 
     /// What the window says of the files that could not be read; nil when all could.
     static func importRefusedText(_ refused: Int, of count: Int) -> String? {
-        let needs = "\(AppInfo.name) needs audio or video with sound in it."
+        let needs = tr("{} needs audio or video with sound in it.", AppInfo.name)
         switch refused {
         case 0: return nil
-        case 1 where count == 1: return "That file could not be read. \(needs)"
-        default: return "\(refused) of \(count) files could not be read. \(needs)"
+        case 1 where count == 1: return tr("That file could not be read. {}", needs)
+        default: return tr("{} of {} files could not be read. {}", refused, count, needs)
         }
     }
 
@@ -1357,7 +1357,7 @@ final class AppState {
         guard consecutiveStreamRestarts < maxConsecutiveStreamRestarts else {
             Log.record.error("capture failed \(self.maxConsecutiveStreamRestarts)× in a row — stopping")
             stopRecording(userInitiated: false)
-            lastErrorText = "Recording kept stopping (the audio stream failed repeatedly). What was captured so far is saved. Start again when ready."
+            lastErrorText = tr("Recording kept stopping (the audio stream failed repeatedly). What was captured so far is saved. Start again when ready.")
             consecutiveStreamRestarts = 0
             return
         }
@@ -1368,7 +1368,7 @@ final class AppState {
         } catch {
             Log.record.error("couldn't resume capture: \(String(describing: error), privacy: .public)")
             stopRecording(userInitiated: false)
-            lastErrorText = "Recording stopped (the audio stream couldn't be restored). What was captured so far is saved. Start again when ready."
+            lastErrorText = tr("Recording stopped (the audio stream couldn't be restored). What was captured so far is saved. Start again when ready.")
         }
     }
 
@@ -1473,7 +1473,7 @@ final class AppState {
         } catch {
             Log.record.error("folder rule for \(sourceID, privacy: .public) unusable (\(folder.path, privacy: .private)): \(error.logCode, privacy: .public) \(String(describing: error), privacy: .private) — recording to the default folder")
             let app = activeMeetingName ?? sourceID
-            return (nil, "Couldn't write to the folder set for \(app) (\(folder.path)), so this recording goes to the default folder.")
+            return (nil, tr("Couldn't write to the folder set for {} ({}), so this recording goes to the default folder.", app, folder.path))
         }
     }
 

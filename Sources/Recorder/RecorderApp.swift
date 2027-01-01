@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import RecorderLogic
 
 @main
 enum Launch {
@@ -67,7 +68,7 @@ struct RecorderApp: App {
             // Help is where people look when something is wrong; the stock "<app> Help" item
             // had nothing behind it.
             CommandGroup(replacing: .help) {
-                Button("Save Diagnostics…") { appState.saveDiagnostics() }
+                Button(tr("Save Diagnostics…")) { appState.saveDiagnostics() }
             }
         }
 

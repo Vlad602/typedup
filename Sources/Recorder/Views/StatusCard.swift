@@ -33,12 +33,12 @@ struct StatusCard: View {
             if !app.isRecording, app.needsPermissions {
                 // Stays until both are granted: without them a call can't be recorded at all.
                 HStack(alignment: .firstTextBaseline, spacing: Layout.space2) {
-                    Text("Can’t record yet: \(AppInfo.name) needs your microphone and the call’s sound.")
+                    Text(tr("Can’t record yet: {} needs your microphone and the call’s sound.", AppInfo.name))
                         .font(.caption)
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: Layout.trailingGap)
-                    Button("Set Up…") { app.setupVisible = true }
+                    Button(tr("Set Up…")) { app.setupVisible = true }
                         .controlSize(.small)
                 }
             } else if !app.isRecording, let error = app.lastErrorText {
@@ -75,19 +75,19 @@ struct StatusCard: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer(minLength: Layout.trailingGap)
-                Button("Buy…") { app.license.buy() }
+                Button(tr("Buy…")) { app.license.buy() }
                     .controlSize(.small)
             }
         case .trialEnded:
             HStack(alignment: .firstTextBaseline, spacing: Layout.space2) {
-                Text("The free trial has ended. New calls are not recorded; what you have recorded stays.")
+                Text(tr("The free trial has ended. New calls are not recorded; what you have recorded stays."))
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: Layout.trailingGap)
-                Button("Buy…") { app.license.buy() }
+                Button(tr("Buy…")) { app.license.buy() }
                     .controlSize(.small)
-                Button("Enter Key…") { app.license.sheetVisible = true }
+                Button(tr("Enter Key…")) { app.license.sheetVisible = true }
                     .controlSize(.small)
             }
         case .notSold, .licensed:
@@ -117,13 +117,13 @@ struct StatusCard: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .tint(.red)
-            .help("Start recording")
+            .help(tr("Start recording"))
             .popover(isPresented: $showStartOptions, arrowEdge: .bottom) {
                 optionList {
-                    optionRow("Start audio record", icon: "waveform") {
+                    optionRow(tr("Start audio record"), icon: "waveform") {
                         showStartOptions = false; app.startRecording()
                     }
-                    optionRow("Start video record", icon: "display") {
+                    optionRow(tr("Start video record"), icon: "display") {
                         showStartOptions = false; app.startScreenRecording()
                     }
                 }
@@ -131,15 +131,15 @@ struct StatusCard: View {
         } else {
             screenControl
             if app.isPaused {
-                iconButton("play.fill", help: "Resume", tint: .accentColor) {
+                iconButton("play.fill", help: tr("Resume"), tint: .accentColor) {
                     app.resumeRecording()
                 }
             } else {
-                iconButton("pause.fill", help: "Pause", tint: .accentColor) {
+                iconButton("pause.fill", help: tr("Pause"), tint: .accentColor) {
                     app.pauseRecording()
                 }
             }
-            iconButton("stop.fill", help: "Stop and save", tint: .red) {
+            iconButton("stop.fill", help: tr("Stop and save"), tint: .red) {
                 app.stopRecording(userInitiated: true)
             }
         }
@@ -166,19 +166,19 @@ struct StatusCard: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.large)
-            .help("Screen recording")
+            .help(tr("Screen recording"))
             .popover(isPresented: $showVideoOptions, arrowEdge: .bottom) {
                 optionList {
-                    optionRow("Stop screen recording", icon: "stop.circle") {
+                    optionRow(tr("Stop screen recording"), icon: "stop.circle") {
                         showVideoOptions = false; app.disableScreenCapture()
                     }
-                    optionRow("Change recorded window", icon: "macwindow") {
+                    optionRow(tr("Change recorded window"), icon: "macwindow") {
                         showVideoOptions = false; app.pickAndEnableScreen()
                     }
                 }
             }
         } else {
-            iconButton("display", help: "Start screen record", tint: .accentColor) {
+            iconButton("display", help: tr("Start screen record"), tint: .accentColor) {
                 app.pickAndEnableScreen()
             }
         }

@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import AVFoundation
 import CoreMedia
+import RecorderLogic
 
 /// Воспроизведение сохранённых записей: один `AVPlayer`, питающий мини-плеер.
 /// Транзиентное UI-состояние, отдельное от машины состояний записи в `AppState`.
@@ -116,7 +117,7 @@ final class PlaybackController {
                             self.phase = .playing(recording.id)
                         }
                     case .failed:
-                        self.errorText = observed.error?.localizedDescription ?? "Couldn't play this recording."
+                        self.errorText = observed.error?.localizedDescription
                         self.phase = .failed(recording.id)
                     default:
                         break

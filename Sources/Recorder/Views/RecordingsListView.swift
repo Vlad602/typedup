@@ -41,7 +41,7 @@ struct RecordingsListView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.titleSpacing) {
             HStack {
-                Text("Recent recordings")
+                Text(tr("Recent recordings"))
                     .font(.headline)
                 Spacer()
                 Button {
@@ -50,15 +50,15 @@ struct RecordingsListView: View {
                     Image(systemName: "doc.badge.plus")
                 }
                 .buttonStyle(.borderless)
-                .help("Transcribe a file…")
-                .accessibilityLabel("Transcribe a file…")
+                .help(tr("Transcribe a file…"))
+                .accessibilityLabel(tr("Transcribe a file…"))
                 Button {
                     app.openRecordingsFolder()
                 } label: {
                     Image(systemName: "folder")
                 }
                 .buttonStyle(.borderless)
-                .help("Open recordings folder")
+                .help(tr("Open recordings folder"))
             }
 
             if let note = app.importNote {
@@ -73,7 +73,7 @@ struct RecordingsListView: View {
                     Image(systemName: "waveform")
                         .font(.system(size: 32))
                         .foregroundStyle(.secondary)
-                    Text("No recordings yet")
+                    Text(tr("No recordings yet"))
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -154,27 +154,14 @@ struct RecordingsListView: View {
     /// (`today`, startOfDay), а не берётся из `Date()`: так заголовки — чистая функция
     /// состояния вью и пересчитываются при смене календарного дня.
     static func dayTitle(for day: Date, calendar cal: Calendar, today: Date) -> String {
-        if day == today { return "Today" }
-        if day == cal.date(byAdding: .day, value: -1, to: today) { return "Yesterday" }
+        if day == today { return tr("Today") }
+        if day == cal.date(byAdding: .day, value: -1, to: today) { return tr("Yesterday") }
         let oneMonthAgo = cal.date(byAdding: .month, value: -1, to: today) ?? day
         return day < oneMonthAgo
-            ? fullDateFormatter.string(from: day)
-            : dayWeekdayFormatter.string(from: day)
+            ? TimeFormat.shown(day, as: "dd.MM.yyyy")
+            : TimeFormat.shown(day, as: "dd.MM EEEE")
     }
 
-    private static let dayWeekdayFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US")
-        f.dateFormat = "dd.MM EEEE"
-        return f
-    }()
-
-    private static let fullDateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US")
-        f.dateFormat = "dd.MM.yyyy"
-        return f
-    }()
 }
 
 /// Один день в списке: `id` — начало дня (startOfDay), по нему же группируем.
@@ -279,13 +266,13 @@ private struct RecordingRow: View {
             }
             .buttonStyle(.borderless)
             .disabled(app.isRecording)
-            .help(isActivePlaying ? "Pause" : "Play")
-            .accessibilityLabel(isActivePlaying ? "Pause" : "Play")
+            .help(isActivePlaying ? tr("Pause") : tr("Play"))
+            .accessibilityLabel(isActivePlaying ? tr("Pause") : tr("Play"))
             .opacity(contentOpacity)
 
             VStack(alignment: .leading, spacing: Layout.noteSpacing) {
                 RecordingNameField(recording: recording)
-                Text("\(TimeFormat.dateString(recording.startedAt)) · \(TimeFormat.durationString(recording.duration))")
+                Text("\(TimeFormat.shownDate(recording.startedAt)) · \(TimeFormat.shownDuration(recording.duration))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -345,19 +332,19 @@ private struct RecordingRow: View {
                 .foregroundStyle(.secondary)
                 .allowsHitTesting(false)
         }
-        .help("More actions")
-        .accessibilityLabel("More actions")
+        .help(tr("More actions"))
+        .accessibilityLabel(tr("More actions"))
     }
 
     /// Пункты меню (общие для «⋯» и правого клика). «Show text» неактивен, пока транскрипта нет.
     @ViewBuilder private var actionsMenuItems: some View {
-        Button { app.export(recording) } label: { Label("Save as…", systemImage: "square.and.arrow.down") }
-        Button { app.reveal(recording) } label: { Label("Show audio", systemImage: "folder") }
-        Button { app.revealTranscript(recording) } label: { Label("Show text", systemImage: "text.bubble") }
+        Button { app.export(recording) } label: { Label(tr("Save as…"), systemImage: "square.and.arrow.down") }
+        Button { app.reveal(recording) } label: { Label(tr("Show audio"), systemImage: "folder") }
+        Button { app.revealTranscript(recording) } label: { Label(tr("Show text"), systemImage: "text.bubble") }
             .disabled(!transcriptReady)
         Button {
             app.copyTranscript(recording, heading: "\(recording.name)\n\(TimeFormat.dateString(recording.startedAt)) · \(TimeFormat.durationString(recording.duration))")
-        } label: { Label("Copy text", systemImage: "doc.on.doc") }
+        } label: { Label(tr("Copy text"), systemImage: "doc.on.doc") }
             .disabled(!transcriptReady)
         // A submenu, as "Export" is in Mac apps: the save panel then needs no format menu of its own.
         Menu {
@@ -367,18 +354,18 @@ private struct RecordingRow: View {
                 }
                 .disabled(!transcriptReady)   // each item too: a submenu's own "disabled" is not always heeded
             }
-        } label: { Label("Export", systemImage: "square.and.arrow.up") }
+        } label: { Label(tr("Export"), systemImage: "square.and.arrow.up") }
             .disabled(!transcriptReady)
         switch app.transcriptStatus(for: recording) {
         case .none:
-            Button { app.transcribe(recording) } label: { Label("Transcribe", systemImage: "plus.bubble") }
+            Button { app.transcribe(recording) } label: { Label(tr("Transcribe"), systemImage: "plus.bubble") }
         case .queued, .running:
-            Button { app.stopTranscribing(recording) } label: { Label("Stop transcribing", systemImage: "stop.circle") }
+            Button { app.stopTranscribing(recording) } label: { Label(tr("Stop transcribing"), systemImage: "stop.circle") }
         case .done, .failed:
             EmptyView()
         }
         Divider()
-        Button(role: .destructive) { startPendingDelete() } label: { Label("Delete", systemImage: "trash") }
+        Button(role: .destructive) { startPendingDelete() } label: { Label(tr("Delete"), systemImage: "trash") }
     }
 
     /// Кольцо-прогресс отсчёта: заполняется за `deleteDelay`; в центре 🗑, при наведении → ✕ (отмена).
@@ -398,8 +385,8 @@ private struct RecordingRow: View {
         .contentShape(Circle())
         .onHover { cancelHovered = $0 }
         .onTapGesture { cancelPendingDelete() }
-        .help("Cancel delete")
-        .accessibilityLabel("Cancel delete")
+        .help(tr("Cancel delete"))
+        .accessibilityLabel(tr("Cancel delete"))
     }
 
     /// Запуск отложенного удаления: кольцо стартует, отменяемый `Task` удаляет через `deleteDelay`.
@@ -429,8 +416,8 @@ private struct RecordingRow: View {
     static func exportTitle(_ format: TranscriptExport.Format) -> String {
         switch format {
         case .markdown: "Markdown…"
-        case .srt: "SubRip subtitles…"
-        case .vtt: "WebVTT subtitles…"
+        case .srt: tr("SubRip subtitles…")
+        case .vtt: tr("WebVTT subtitles…")
         }
     }
 }
@@ -451,8 +438,8 @@ private struct VideoBadge: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .help("Show video")
-            .accessibilityLabel("Show video")
+            .help(tr("Show video"))
+            .accessibilityLabel(tr("Show video"))
         }
     }
 }
@@ -477,14 +464,14 @@ private struct TranscriptBadge: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .help("Transcribe")
-            .accessibilityLabel("Transcribe")
+            .help(tr("Transcribe"))
+            .accessibilityLabel(tr("Transcribe"))
         case .queued:
-            stopButton(app.speechModel.isReady ? "Transcription queued" : "Waiting for speech recognition to be ready") {
+            stopButton(app.speechModel.isReady ? tr("Transcription queued") : tr("Waiting for speech recognition to be ready")) {
                 Image(systemName: "clock").foregroundStyle(.secondary)
             }
         case .running:
-            stopButton("Transcribing") { ProgressView().controlSize(.small) }
+            stopButton(tr("Transcribing")) { ProgressView().controlSize(.small) }
         case .done:
             Button {
                 app.openTranscript(recording)
@@ -494,8 +481,8 @@ private struct TranscriptBadge: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .help("Open transcription")
-            .accessibilityLabel("Open transcription")
+            .help(tr("Open transcription"))
+            .accessibilityLabel(tr("Open transcription"))
         case .failed:
             Button {
                 app.transcribe(recording)
@@ -505,8 +492,8 @@ private struct TranscriptBadge: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .help("Transcription failed. Click to retry.")
-            .accessibilityLabel("Retry transcription")
+            .help(tr("Transcription failed. Click to retry."))
+            .accessibilityLabel(tr("Retry transcription"))
         }
     }
 
@@ -523,8 +510,8 @@ private struct TranscriptBadge: View {
         .buttonStyle(.borderless)
         .onHover { hovered = $0 }
         .onDisappear { hovered = false }
-        .help("\(state). Click to stop.")
-        .accessibilityLabel("\(state). Stop transcribing")
+        .help(tr("{}. Click to stop.", state))
+        .accessibilityLabel(tr("{}. Stop transcribing", state))
     }
 }
 
@@ -544,7 +531,7 @@ private struct RecordingNameField: View {
 
     var body: some View {
         if isEditing {
-            TextField("Name", text: $draft)
+            TextField(tr("Name"), text: $draft)
                 .textFieldStyle(.plain)
                 .fontWeight(.medium)
                 .focused($focused)

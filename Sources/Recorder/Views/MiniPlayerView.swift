@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import RecorderLogic
 
 /// Мини-плеер под заголовком окна: Play/Pause, прогресс-полоса (клик/драг = перемотка),
 /// громкость (иконка; по наведению всплывает вертикальный ползунок overlay'ем, не двигая
@@ -17,14 +18,14 @@ struct MiniPlayerView: View {
             }
             .buttonStyle(.borderless)
             .disabled(app.isRecording || isFailed)
-            .help(app.playback.isPlaying ? "Pause" : "Play")
-            .accessibilityLabel(app.playback.isPlaying ? "Pause" : "Play")
+            .help(app.playback.isPlaying ? tr("Pause") : tr("Play"))
+            .accessibilityLabel(app.playback.isPlaying ? tr("Pause") : tr("Play"))
 
             if isFailed {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .font(.caption)
-                Text(app.playback.errorText ?? "Couldn't play this recording.")
+                Text(app.playback.errorText ?? tr("Couldn't play this recording."))
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .lineLimit(1)
@@ -53,8 +54,8 @@ struct MiniPlayerView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .help("Close player")
-            .accessibilityLabel("Close player")
+            .help(tr("Close player"))
+            .accessibilityLabel(tr("Close player"))
         }
         .padding(.horizontal, Layout.space3)
         .padding(.vertical, Layout.space3)
@@ -93,8 +94,8 @@ private struct VolumeControl: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
-        .help(isMuted ? "Unmute" : "Mute")
-        .accessibilityLabel(isMuted ? "Unmute" : "Mute")
+        .help(isMuted ? tr("Unmute") : tr("Mute"))
+        .accessibilityLabel(isMuted ? tr("Unmute") : tr("Mute"))
         .onHover { setHover($0) }
         // Ползунок всплывает overlay'ем НАД иконкой — не двигает другие элементы.
         // Заметное перекрытие иконки + grace-задержка перед скрытием делают переход

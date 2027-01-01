@@ -13,30 +13,30 @@ struct SetupView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
             VStack(alignment: .leading, spacing: Layout.space2) {
-                Text("Welcome to \(AppInfo.name)")
+                Text(tr("Welcome to {}", AppInfo.name))
                     .font(.system(.title, design: .rounded).weight(.bold))
-                Text("\(AppInfo.name) records your calls by itself and writes down who said what. Recordings and transcripts stay on this Mac.")
+                Text(tr("{} records your calls by itself and writes down who said what. Recordings and transcripts stay on this Mac.", AppInfo.name))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 // Said up front, where a new user reads — only while the trial is running.
                 if case .trial = app.license.standing {
-                    Text("Free to try for \(Store.trialDays) days.")
+                    Text(tr("Free to try for {} days.", Store.trialDays))
                         .foregroundStyle(.secondary)
                 }
             }
 
             VStack(spacing: 0) {
-                SetupRow(icon: "mic.fill", title: "Microphone") {
-                    Text("Records your voice.")
+                SetupRow(icon: "mic.fill", title: tr("Microphone")) {
+                    Text(tr("Records your voice."))
                 } control: {
                     microphoneControl
                 }
                 Divider().padding(.leading, setupRowTextInset)
-                SetupRow(icon: "speaker.wave.2.fill", title: "System Audio") {
+                SetupRow(icon: "speaker.wave.2.fill", title: tr("System Audio")) {
                     Text(systemAudioDetail)
                     if app.systemAudio == .denied, !app.systemAudioChecking {
                         // Back from System Settings the check runs by itself; this is for when it didn't.
-                        Button("Switched on? Check again") { app.checkSystemAudio() }
+                        Button(tr("Switched on? Check again")) { app.checkSystemAudio() }
                             .buttonStyle(.link)
                             .foregroundStyle(.tint)   // the row's secondary grey would hide that it is a link
                     }
@@ -44,19 +44,19 @@ struct SetupView: View {
                     systemAudioControl
                 }
                 Divider().padding(.leading, setupRowTextInset)
-                SetupRow(icon: "power", title: "Open at login") {
+                SetupRow(icon: "power", title: tr("Open at login")) {
                     Text(app.loginItem.caption(error: app.loginItemError))
                 } control: {
                     OpenAtLoginSwitch()
                 }
                 Divider().padding(.leading, setupRowTextInset)
-                SetupRow(icon: "text.bubble.fill", title: "Speech recognition") {
+                SetupRow(icon: "text.bubble.fill", title: tr("Speech recognition")) {
                     modelDetail
                 } control: {
                     modelControl
                 }
                 Divider().padding(.leading, setupRowTextInset)
-                SetupRow(icon: "person.2.fill", title: "Names in transcripts") {
+                SetupRow(icon: "person.2.fill", title: tr("Names in transcripts")) {
                     nameModelDetail
                 } control: {
                     nameModelControl
@@ -67,12 +67,12 @@ struct SetupView: View {
             HStack(spacing: Layout.space4) {
                 // Whether a call may be recorded is the law of where the user and the others are;
                 // the app can't know it, so it says so once, where a new user reads.
-                Text("Let people know the call is being recorded. In many places the law requires everyone’s consent.")
+                Text(tr("Let people know the call is being recorded. In many places the law requires everyone’s consent."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Button(app.needsPermissions ? "Later" : "Done") { app.setupVisible = false }
+                Button(app.needsPermissions ? tr("Later") : tr("Done")) { app.setupVisible = false }
                     .keyboardShortcut(.defaultAction)
                     .controlSize(.large)
             }
@@ -95,8 +95,8 @@ struct SetupView: View {
     @ViewBuilder private var microphoneControl: some View {
         switch app.microphoneAccess {
         case .allowed: AllowedMark()
-        case .notAsked: Button("Allow…") { app.requestMicrophone() }
-        case .denied: Button("Open Settings…") { app.requestMicrophone() }
+        case .notAsked: Button(tr("Allow…")) { app.requestMicrophone() }
+        case .denied: Button(tr("Open Settings…")) { app.requestMicrophone() }
         }
     }
 
@@ -104,21 +104,21 @@ struct SetupView: View {
 
     private var systemAudioDetail: String {
         if app.systemAudioChecking {
-            return "If macOS asks about recording system audio, allow it."
+            return tr("If macOS asks about recording system audio, allow it.")
         }
         switch app.systemAudio {
         case .allowed:
-            return "Records the other people on the call: the sound your Mac plays."
+            return tr("Records the other people on the call: the sound your Mac plays.")
         case .denied:
-            return "Switched off. Turn on \(AppInfo.name) in System Settings → Privacy & Security → Screen & System Audio Recording, under “System Audio Recording Only”."
+            return tr("Switched off. Turn on {} in System Settings → Privacy & Security → Screen & System Audio Recording, under “System Audio Recording Only”.", AppInfo.name)
         case .notAsked:
             if app.systemAudioUnanswered {
-                return "macOS’s question closed before it was answered. Click Allow… to see it again."
+                return tr("macOS’s question closed before it was answered. Click Allow… to see it again.")
             }
             if app.systemAudioCheckFailed {
-                return "Couldn’t check just now: the Mac’s sound output did not start. Click Allow… to try again."
+                return tr("Couldn’t check just now: the Mac’s sound output did not start. Click Allow… to try again.")
             }
-            return "Records the other people on the call: the sound your Mac plays. Not your screen."
+            return tr("Records the other people on the call: the sound your Mac plays. Not your screen.")
         }
     }
 
@@ -128,8 +128,8 @@ struct SetupView: View {
         } else {
             switch app.systemAudio {
             case .allowed: AllowedMark()
-            case .notAsked: Button("Allow…") { app.requestSystemAudio() }
-            case .denied: Button("Open Settings…") { app.requestSystemAudio() }
+            case .notAsked: Button(tr("Allow…")) { app.requestSystemAudio() }
+            case .denied: Button(tr("Open Settings…")) { app.requestSystemAudio() }
             }
         }
     }
@@ -140,10 +140,10 @@ struct SetupView: View {
         let size = ModelSetup.downloadMegabytes
         switch app.speechModel {
         case .checking:
-            Text("Checking…")
+            Text(tr("Checking…"))
         case .downloading(let share):
             VStack(alignment: .leading, spacing: Layout.space2) {
-                Text("Downloading \(size) MB, one time only. After that, transcripts are made offline, on this Mac.")
+                Text(tr("Downloading {} MB, one time only. After that, transcripts are made offline, on this Mac.", size))
                 if let share {
                     ProgressView(value: share)
                 } else {
@@ -151,11 +151,11 @@ struct SetupView: View {
                 }
             }
         case .preparing:
-            Text("Getting it ready for this Mac. The first time can take a few minutes.")
+            Text(tr("Getting it ready for this Mac. The first time can take a few minutes."))
         case .ready:
-            Text("Ready. Transcripts are made offline, on this Mac.")
+            Text(tr("Ready. Transcripts are made offline, on this Mac."))
         case .failed:
-            Text("Couldn’t download it (\(size) MB). Check the internet connection. \(AppInfo.name) tries again every minute.")
+            Text(tr("Couldn’t download it ({} MB). Check the internet connection. {} tries again every minute.", size, AppInfo.name))
         }
     }
 
@@ -172,7 +172,7 @@ struct SetupView: View {
         case .ready:
             AllowedMark()
         case .failed:
-            Button("Retry") { app.retrySpeechModel() }
+            Button(tr("Retry")) { app.retrySpeechModel() }
         }
     }
 }
@@ -181,22 +181,22 @@ extension SetupView {
     // MARK: - Names in transcripts
 
     /// What other people are called until the names model is there (the owner is "Me" either way).
-    private static let numbers = "“Speaker 1”, “Speaker 2”"
+    private static var numbers: String { tr("“Speaker 1”, “Speaker 2”") }
 
     @ViewBuilder fileprivate var nameModelDetail: some View {
-        let size = NameModelSetup.downloadSize
+        let size = shownSize(NameModelSetup.downloadSize)
         if !app.findsNames {
             // Off: by the user's choice, or because this Mac has no room for the model.
             Text(MemoryUse.roomForNames()
-                 ? "Off. Other people in transcripts are \(Self.numbers). You can switch it on in Settings → Transcripts."
-                 : "Off on this Mac: it takes over 3 GB of memory, and this Mac has \(MemoryUse.gigabytesOfThisMac) GB. Other people in transcripts are \(Self.numbers). You can still switch it on in Settings → Transcripts.")
+                 ? tr("Off. Other people in transcripts are {}. You can switch it on in Settings → Transcripts.", Self.numbers)
+                 : tr("Off on this Mac: it takes over 3 GB of memory, and this Mac has {} GB. Other people in transcripts are {}. You can still switch it on in Settings → Transcripts.", MemoryUse.gigabytesOfThisMac, Self.numbers))
         } else {
             switch app.nameModel {
         case .waiting:
-            Text("Downloads after speech recognition (\(size), one time). Until then other people in transcripts are \(Self.numbers).")
+            Text(tr("Downloads after speech recognition ({}, one time). Until then other people in transcripts are {}.", size, Self.numbers))
         case .downloading(let share):
             VStack(alignment: .leading, spacing: Layout.space2) {
-                Text("Downloading \(size), one time only. With it \(AppInfo.name) writes people’s names where the conversation shows them; until then they are \(Self.numbers).")
+                Text(tr("Downloading {}, one time only. With it {} writes people’s names where the conversation shows them; until then they are {}.", size, AppInfo.name, Self.numbers))
                 if let share {
                     ProgressView(value: share)
                 } else {
@@ -204,20 +204,20 @@ extension SetupView {
                 }
             }
         case .verifying:
-            Text("Checking the download…")
+            Text(tr("Checking the download…"))
         case .ready:
-            Text("Ready. People get their names where the conversation shows them.")
+            Text(tr("Ready. People get their names where the conversation shows them."))
         case .failed(.noSpace(let needed)):
-            Text("Not enough free disk space: this download needs about \(NameModelSetup.gigabytes(needed)). Transcripts still work, with \(Self.numbers) for other people.")
+            Text(tr("Not enough free disk space: this download needs about {}. Transcripts still work, with {} for other people.", shownSize(NameModelSetup.gigabytes(needed)), Self.numbers))
         case .failed(.other):
-            Text("Couldn’t download it (\(size)). Check the internet connection. \(AppInfo.name) tries again every minute. Transcripts still work, with \(Self.numbers) for other people.")
+            Text(tr("Couldn’t download it ({}). Check the internet connection. {} tries again every minute. Transcripts still work, with {} for other people.", size, AppInfo.name, Self.numbers))
             }
         }
     }
 
     @ViewBuilder fileprivate var nameModelControl: some View {
         if !app.findsNames {
-            Text("Off").foregroundStyle(.secondary)
+            Text(tr("Off")).foregroundStyle(.secondary)
         } else {
             switch app.nameModel {
         case .waiting:
@@ -233,7 +233,7 @@ extension SetupView {
         case .ready:
             AllowedMark()
         case .failed:
-            Button("Retry") { app.retryNameModel() }
+            Button(tr("Retry")) { app.retryNameModel() }
             }
         }
     }
@@ -245,13 +245,13 @@ extension LoginItem.State {
         let text: String
         switch self {
         case .on, .off:
-            text = "\(AppInfo.name) starts in the menu bar when you log in, so a call after a restart is recorded too."
+            text = tr("{} starts in the menu bar when you log in, so a call after a restart is recorded too.", AppInfo.name)
         case .needsApproval:
-            text = "Switched off in System Settings → General → Login Items. Allow \(AppInfo.name) there."
+            text = tr("Switched off in System Settings → General → Login Items. Allow {} there.", AppInfo.name)
         case .unavailable:
-            text = "Move \(AppInfo.name) to the Applications folder to turn this on."
+            text = tr("Move {} to the Applications folder to turn this on.", AppInfo.name)
         }
-        return error.map { text + " Couldn’t switch it: \($0)" } ?? text
+        return error.map { text + " " + tr("Couldn’t switch it: {}", $0) } ?? text
     }
 }
 
@@ -263,9 +263,9 @@ struct OpenAtLoginSwitch: View {
     var body: some View {
         HStack(spacing: Layout.space2) {
             if app.loginItem == .needsApproval {
-                Button("Open Login Items…") { LoginItem.openSettings() }
+                Button(tr("Open Login Items…")) { LoginItem.openSettings() }
             }
-            Toggle("Open at login", isOn: Binding(get: { app.loginItem == .on },
+            Toggle(tr("Open at login"), isOn: Binding(get: { app.loginItem == .on },
                                                   set: { app.setOpensAtLogin($0) }))
                 .toggleStyle(.switch)
                 .labelsHidden()
@@ -315,7 +315,7 @@ private struct AllowedMark: View {
         Image(systemName: "checkmark.circle.fill")
             .font(.system(size: 18))
             .foregroundStyle(.green)
-            .accessibilityLabel("Done")
+            .accessibilityLabel(tr("Done"))
     }
 }
 
@@ -337,8 +337,8 @@ struct ModelStatus: View {
         switch app.nameModel {
         case .downloading(let share):
             VStack(alignment: .leading, spacing: Layout.space1) {
-                Text(share.map { "Downloading names for transcripts: \(Int($0 * 100))% of \(NameModelSetup.downloadSize)" }
-                     ?? "Downloading names for transcripts (\(NameModelSetup.downloadSize))…")
+                Text(share.map { tr("Downloading names for transcripts: {}% of {}", Int($0 * 100), shownSize(NameModelSetup.downloadSize)) }
+                     ?? tr("Downloading names for transcripts ({})…", shownSize(NameModelSetup.downloadSize)))
                 if let share {
                     ProgressView(value: share)
                 } else {
@@ -349,21 +349,21 @@ struct ModelStatus: View {
         case .verifying:
             HStack(spacing: Layout.space2) {
                 ProgressView().controlSize(.small)
-                Text("Checking the names download…")
+                Text(tr("Checking the names download…"))
             }
             .modifier(StatusLine())
         case .failed(let failure):
             HStack(alignment: .firstTextBaseline) {
                 Group {
                     if case .noSpace(let needed) = failure {
-                        Text("Names for transcripts: not enough disk space (needs \(NameModelSetup.gigabytes(needed)))")
+                        Text(tr("Names for transcripts: not enough disk space (needs {})", shownSize(NameModelSetup.gigabytes(needed))))
                     } else {
-                        Text("Names for transcripts aren’t downloaded yet. No internet?")
+                        Text(tr("Names for transcripts aren’t downloaded yet. No internet?"))
                     }
                 }
                 .foregroundStyle(.orange)
                 Spacer()
-                Button("Retry") { app.retryNameModel() }
+                Button(tr("Retry")) { app.retryNameModel() }
                     .controlSize(.small)
             }
             .modifier(StatusLine())
@@ -376,8 +376,8 @@ struct ModelStatus: View {
         switch app.speechModel {
         case .downloading(let share):
             VStack(alignment: .leading, spacing: Layout.space1) {
-                Text(share.map { "Downloading speech recognition: \(Int($0 * 100))% of \(ModelSetup.downloadMegabytes) MB" }
-                     ?? "Downloading speech recognition (\(ModelSetup.downloadMegabytes) MB)…")
+                Text(share.map { tr("Downloading speech recognition: {}% of {} MB", Int($0 * 100), ModelSetup.downloadMegabytes) }
+                     ?? tr("Downloading speech recognition ({} MB)…", ModelSetup.downloadMegabytes))
                 if let share {
                     ProgressView(value: share)
                 } else {
@@ -388,15 +388,15 @@ struct ModelStatus: View {
         case .preparing:
             HStack(spacing: Layout.space2) {
                 ProgressView().controlSize(.small)
-                Text("Getting speech recognition ready…")
+                Text(tr("Getting speech recognition ready…"))
             }
             .modifier(StatusLine())
         case .failed:
             HStack(alignment: .firstTextBaseline) {
-                Text("Speech recognition isn’t downloaded yet. No internet?")
+                Text(tr("Speech recognition isn’t downloaded yet. No internet?"))
                     .foregroundStyle(.orange)
                 Spacer()
-                Button("Retry") { app.retrySpeechModel() }
+                Button(tr("Retry")) { app.retrySpeechModel() }
                     .controlSize(.small)
             }
             .modifier(StatusLine())

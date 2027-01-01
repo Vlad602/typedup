@@ -1,0 +1,3 @@
+/* What macOS says when it asks for a permission. English: Scripts/Info.plist. */
+"NSMicrophoneUsageDescription" = "Typed Up записує ваш мікрофон під час дзвінків (Slack, Zoom, Teams, Google Meet та інших), щоб у записі була ваша частина розмови. Усе залишається на цьому Маку.";
+"NSAudioCaptureUsageDescription" = "Typed Up записує звук, який відтворює Мак під час дзвінків (Slack, Zoom, Teams, Google Meet та інших), щоб у записі були ваші співрозмовники. Екран не записується. Усе залишається на цьому Маку.";

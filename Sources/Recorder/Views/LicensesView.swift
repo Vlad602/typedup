@@ -1,4 +1,5 @@
 import SwiftUI
+import RecorderLogic
 
 /// The licenses of what the app is built on, one text file per component in the bundle's
 /// `Licenses` folder — `Scripts/build-app.sh` puts them there: the libraries linked into the binary
@@ -21,7 +22,7 @@ enum Licenses {
     }()
 
     static func text(of component: Component) -> String {
-        (try? String(contentsOf: component.file, encoding: .utf8)) ?? "The license text is missing from this copy of the app."
+        (try? String(contentsOf: component.file, encoding: .utf8)) ?? tr("The license text is missing from this copy of the app.")
     }
 }
 
@@ -34,9 +35,9 @@ struct LicensesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.space4) {
             VStack(alignment: .leading, spacing: Layout.space2) {
-                Text("Acknowledgements")
+                Text(tr("Acknowledgements"))
                     .font(.title2.weight(.semibold))
-                Text("\(AppInfo.name) is built on other people’s work: the libraries inside the app and the models it downloads. Their licenses:")
+                Text(tr("{} is built on other people’s work: the libraries inside the app and the models it downloads. Their licenses:", AppInfo.name))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -63,7 +64,7 @@ struct LicensesView: View {
 
             HStack {
                 Spacer()
-                Button("Done") { dismiss() }
+                Button(tr("Done")) { dismiss() }
                     .keyboardShortcut(.defaultAction)
                     .controlSize(.large)
             }
